@@ -1,0 +1,2453 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "identifier": {
+    "system": "urn:healthshare-rag:fixture",
+    "value": "fhir-demo-bundle-2026-01"
+  },
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "fhir-p001",
+        "identifier": [
+          {
+            "use": "usual",
+            "system": "urn:healthshare:mrn",
+            "value": "MRN-1001"
+          },
+          {
+            "use": "secondary",
+            "system": "urn:healthshare-rag:fixture-patient",
+            "value": "fhir-p001"
+          }
+        ],
+        "meta": {
+          "versionId": "1",
+          "lastUpdated": "2026-11-30T09:00:00-05:00"
+        },
+        "active": true,
+        "name": [
+          {
+            "use": "usual",
+            "text": "Demo Patient A"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1982-04-12",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "system": "urn:ietf:bcp:47",
+                  "code": "en",
+                  "display": "English"
+                }
+              ],
+              "text": "English"
+            },
+            "preferred": true
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "fhir-p003",
+        "identifier": [
+          {
+            "use": "usual",
+            "system": "urn:healthshare:mrn",
+            "value": "MRN-1003"
+          },
+          {
+            "use": "secondary",
+            "system": "urn:healthshare-rag:fixture-patient",
+            "value": "fhir-p003"
+          }
+        ],
+        "meta": {
+          "versionId": "1",
+          "lastUpdated": "2026-11-30T09:00:00-05:00"
+        },
+        "active": true,
+        "name": [
+          {
+            "use": "usual",
+            "text": "Demo Patient C"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1991-07-28",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "system": "urn:ietf:bcp:47",
+                  "code": "en",
+                  "display": "English"
+                }
+              ],
+              "text": "English"
+            },
+            "preferred": true
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "fhir-p002",
+        "meta": {
+          "versionId": "1",
+          "lastUpdated": "2026-11-30T09:00:00-05:00"
+        },
+        "active": true,
+        "identifier": [
+          {
+            "use": "usual",
+            "system": "urn:healthshare:mrn",
+            "value": "MRN-1002"
+          },
+          {
+            "use": "secondary",
+            "system": "urn:healthshare-rag:fixture-patient",
+            "value": "fhir-p002"
+          }
+        ],
+        "name": [
+          {
+            "use": "usual",
+            "text": "Demo Patient B"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1975-11-02",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "system": "urn:ietf:bcp:47",
+                  "code": "en",
+                  "display": "English"
+                }
+              ],
+              "text": "English"
+            },
+            "preferred": true
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p001-followup",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "text": "Synthetic follow-up visit"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "period": {
+          "start": "2026-03-09T09:00:00-05:00"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-creatinine",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2160-0",
+              "display": "Creatinine [Mass/volume] in Serum or Plasma"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "effectiveDateTime": "2026-03-09T10:15:00-05:00",
+        "valueQuantity": {
+          "value": 88.4,
+          "unit": "micromole per liter",
+          "system": "http://unitsofmeasure.org",
+          "code": "umol/L"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-creatinine",
+        "meta": {
+          "versionId": "2"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2160-0",
+              "display": "Creatinine [Mass/volume] in Serum or Plasma"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "effectiveDateTime": "2026-03-10T10:15:00-05:00",
+        "valueQuantity": {
+          "value": 97.24,
+          "unit": "micromole per liter",
+          "system": "http://unitsofmeasure.org",
+          "code": "umol/L"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p001-followup-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Synthetic follow-up note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "date": "2026-03-09T11:00:00-05:00",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIGZvbGxvdy11cCBub3RlOiBoeWRyYXRpb24gaW1wcm92ZWQuIEZvbGxvdy11cCBwbGFubmVkLg=="
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p003-followup",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "type": [
+          {
+            "text": "Synthetic follow-up visit"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "period": {
+          "start": "2026-04-20T14:30:00Z"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-alt",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "1742-6",
+              "display": "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "effectiveDateTime": "2026-04-20T14:00:00Z",
+        "valueQuantity": {
+          "value": 28.4,
+          "unit": "U/L",
+          "system": "http://unitsofmeasure.org",
+          "code": "U/L"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p003-followup-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Synthetic follow-up note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "date": "2026-04-20T15:00:00Z",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIGZvbGxvdy11cCBub3RlOiBjaGVtaXN0cnkgcmV2aWV3ZWQuIEZvbGxvdy11cCBwbGFubmVkLg=="
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p001-annual-2026",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-type",
+                "code": "annual-wellness-visit",
+                "display": "Annual wellness visit"
+              }
+            ],
+            "text": "Annual wellness visit"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "period": {
+          "start": "2026-07-12T09:00:00-04:00",
+          "end": "2026-07-12T09:45:00-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-reason",
+                "code": "synthetic",
+                "display": "Annual wellness and hypertension follow-up"
+              }
+            ],
+            "text": "Annual wellness and hypertension follow-up"
+          }
+        ],
+        "participant": [
+          {
+            "type": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                    "code": "ATND",
+                    "display": "attender"
+                  }
+                ],
+                "text": "attender"
+              }
+            ],
+            "individual": {
+              "reference": "Practitioner/demo-clinician",
+              "display": "Synthetic Primary Care Clinician"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization/demo-clinic",
+          "display": "North Clinic"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location/demo-room",
+              "display": "North Clinic · Room 4"
+            },
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-bp-sys-jul",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8480-6",
+              "display": "Systolic blood pressure"
+            }
+          ],
+          "text": "Systolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "effectiveDateTime": "2026-07-12T09:10:00-04:00",
+        "valueQuantity": {
+          "value": 132,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 140,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-bp-dia-jul",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8462-4",
+              "display": "Diastolic blood pressure"
+            }
+          ],
+          "text": "Diastolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "effectiveDateTime": "2026-07-12T09:10:00-04:00",
+        "valueQuantity": {
+          "value": 82,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-pulse-jul",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8867-4",
+              "display": "Heart rate"
+            }
+          ],
+          "text": "Heart rate"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "effectiveDateTime": "2026-07-12T09:10:00-04:00",
+        "valueQuantity": {
+          "value": 74,
+          "unit": "/min",
+          "system": "http://unitsofmeasure.org",
+          "code": "/min"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            },
+            "high": {
+              "value": 100,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-weight-jul",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "29463-7",
+              "display": "Body weight"
+            }
+          ],
+          "text": "Body weight"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "effectiveDateTime": "2026-07-12T09:10:00-04:00",
+        "valueQuantity": {
+          "value": 72.4,
+          "unit": "kg",
+          "system": "http://unitsofmeasure.org",
+          "code": "kg"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p001-a1c-jul",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ],
+          "text": "Hemoglobin A1c"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "effectiveDateTime": "2026-07-12T09:15:00-04:00",
+        "valueQuantity": {
+          "value": 5.6,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 5.6,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "fhir-p001-condition-hypertension",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ],
+            "text": "Problem List Item"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertension"
+            }
+          ],
+          "text": "Hypertension"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "onsetDateTime": "2024-01-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "fhir-p001-med-amlodipine",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "text": "Amlodipine 5 mg tablet"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p001-annual-2026"
+        },
+        "authoredOn": "2026-07-12",
+        "requester": {
+          "reference": "Practitioner/demo-clinician",
+          "display": "Synthetic Primary Care Clinician"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Take 1 tablet by mouth once daily."
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "fhir-p001-allergy-penicillin",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "type": "allergy",
+        "category": [
+          "medication"
+        ],
+        "criticality": "low",
+        "code": {
+          "coding": [
+            {
+              "system": "urn:healthshare-rag:demo-allergen",
+              "code": "penicillin",
+              "display": "Penicillin"
+            }
+          ],
+          "text": "Penicillin"
+        },
+        "patient": {
+          "reference": "Patient/fhir-p001"
+        },
+        "recordedDate": "2025-02-14",
+        "reaction": [
+          {
+            "manifestation": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:healthshare-rag:demo-reaction",
+                    "code": "rash",
+                    "display": "Rash"
+                  }
+                ],
+                "text": "Rash"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p001-annual-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Annual wellness note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p001"
+        },
+        "date": "2026-07-12T09:40:00-04:00",
+        "author": [
+          {
+            "reference": "Practitioner/demo-clinician",
+            "display": "Synthetic Primary Care Clinician"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/fhir-enc-p001-annual-2026"
+            }
+          ]
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIGFubnVhbCB3ZWxsbmVzcyB2aXNpdC4gSG9tZSBibG9vZCBwcmVzc3VyZSBsb2cgcmV2aWV3ZWQuIFBhdGllbnQgcmVwb3J0cyB0YWtpbmcgYW1sb2RpcGluZSBhcyBsaXN0ZWQuIENvbnRpbnVlIHJvdXRpbmUgZm9sbG93LXVwOyBubyBhY3V0ZSBjb25jZXJucyBkb2N1bWVudGVkLg=="
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p002-asthma-2026",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-type",
+                "code": "asthma-follow-up",
+                "display": "Asthma follow-up"
+              }
+            ],
+            "text": "Asthma follow-up"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "period": {
+          "start": "2026-05-14T10:00:00-04:00",
+          "end": "2026-05-14T10:35:00-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-reason",
+                "code": "synthetic",
+                "display": "Review of intermittent wheeze and rescue inhaler use"
+              }
+            ],
+            "text": "Review of intermittent wheeze and rescue inhaler use"
+          }
+        ],
+        "participant": [
+          {
+            "type": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                    "code": "ATND",
+                    "display": "attender"
+                  }
+                ],
+                "text": "attender"
+              }
+            ],
+            "individual": {
+              "reference": "Practitioner/demo-clinician",
+              "display": "Synthetic Primary Care Clinician"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization/demo-clinic",
+          "display": "East Clinic"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location/demo-room",
+              "display": "East Clinic · Room 4"
+            },
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-bp-sys-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8480-6",
+              "display": "Systolic blood pressure"
+            }
+          ],
+          "text": "Systolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:08:00-04:00",
+        "valueQuantity": {
+          "value": 124,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 140,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-bp-dia-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8462-4",
+              "display": "Diastolic blood pressure"
+            }
+          ],
+          "text": "Diastolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:08:00-04:00",
+        "valueQuantity": {
+          "value": 78,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-pulse-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8867-4",
+              "display": "Heart rate"
+            }
+          ],
+          "text": "Heart rate"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:08:00-04:00",
+        "valueQuantity": {
+          "value": 80,
+          "unit": "/min",
+          "system": "http://unitsofmeasure.org",
+          "code": "/min"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            },
+            "high": {
+              "value": 100,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-spo2-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "59408-5",
+              "display": "Oxygen saturation"
+            }
+          ],
+          "text": "Oxygen saturation"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:08:00-04:00",
+        "valueQuantity": {
+          "value": 98,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 95,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 100,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-sodium-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2951-2",
+              "display": "Sodium [Moles/volume] in Serum or Plasma"
+            }
+          ],
+          "text": "Sodium [Moles/volume] in Serum or Plasma"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:20:00-04:00",
+        "valueQuantity": {
+          "value": 140,
+          "unit": "mmol/L",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmol/L"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 135,
+              "unit": "mmol/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmol/L"
+            },
+            "high": {
+              "value": 145,
+              "unit": "mmol/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmol/L"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-hemoglobin-may",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "718-7",
+              "display": "Hemoglobin [Mass/volume] in Blood"
+            }
+          ],
+          "text": "Hemoglobin [Mass/volume] in Blood"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "effectiveDateTime": "2026-05-14T10:20:00-04:00",
+        "valueQuantity": {
+          "value": 14.2,
+          "unit": "g/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "g/dL"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 13.5,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "high": {
+              "value": 17.5,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "fhir-p002-condition-asthma",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ],
+            "text": "Problem List Item"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "195967001",
+              "display": "Asthma"
+            }
+          ],
+          "text": "Asthma"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "onsetDateTime": "2018-09-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "fhir-p002-med-albuterol",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "text": "Albuterol 90 mcg inhaler"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-asthma-2026"
+        },
+        "authoredOn": "2026-05-14",
+        "requester": {
+          "reference": "Practitioner/demo-clinician",
+          "display": "Synthetic Primary Care Clinician"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Inhale 2 puffs every 4 to 6 hours as needed for wheezing."
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "fhir-p002-allergy-nkda",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "type": "allergy",
+        "category": [
+          "medication"
+        ],
+        "criticality": "low",
+        "code": {
+          "coding": [
+            {
+              "system": "urn:healthshare-rag:demo-allergen",
+              "code": "no-known-drug-allergies",
+              "display": "No known drug allergies"
+            }
+          ],
+          "text": "No known drug allergies"
+        },
+        "patient": {
+          "reference": "Patient/fhir-p002"
+        },
+        "recordedDate": "2026-05-14",
+        "reaction": [
+          {
+            "manifestation": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:healthshare-rag:demo-reaction",
+                    "code": "no-reaction-reported",
+                    "display": "No reaction reported"
+                  }
+                ],
+                "text": "No reaction reported"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p002-asthma-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Asthma follow-up note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "date": "2026-05-14T10:30:00-04:00",
+        "author": [
+          {
+            "reference": "Practitioner/demo-clinician",
+            "display": "Synthetic Primary Care Clinician"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/fhir-enc-p002-asthma-2026"
+            }
+          ]
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIGFzdGhtYSBmb2xsb3ctdXAuIEludGVybWl0dGVudCB3aGVlemUgcmVwb3J0ZWQgd2l0aCBzZWFzb25hbCB0cmlnZ2Vycy4gT3h5Z2VuIHNhdHVyYXRpb24gZG9jdW1lbnRlZCBhdCA5OCBwZXJjZW50LiBSZXNjdWUgaW5oYWxlciB1c2UgcmV2aWV3ZWQu"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p002-urgent-2026",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-type",
+                "code": "urgent-visit",
+                "display": "Urgent visit"
+              }
+            ],
+            "text": "Urgent visit"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "period": {
+          "start": "2026-11-28T14:00:00-05:00",
+          "end": "2026-11-28T14:40:00-05:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-reason",
+                "code": "synthetic",
+                "display": "Wheezing after seasonal exposure"
+              }
+            ],
+            "text": "Wheezing after seasonal exposure"
+          }
+        ],
+        "participant": [
+          {
+            "type": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                    "code": "ATND",
+                    "display": "attender"
+                  }
+                ],
+                "text": "attender"
+              }
+            ],
+            "individual": {
+              "reference": "Practitioner/demo-clinician",
+              "display": "Synthetic Primary Care Clinician"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization/demo-clinic",
+          "display": "East Clinic"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location/demo-room",
+              "display": "East Clinic · Room 4"
+            },
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-pulse-nov",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8867-4",
+              "display": "Heart rate"
+            }
+          ],
+          "text": "Heart rate"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-urgent-2026"
+        },
+        "effectiveDateTime": "2026-11-28T14:08:00-05:00",
+        "valueQuantity": {
+          "value": 96,
+          "unit": "/min",
+          "system": "http://unitsofmeasure.org",
+          "code": "/min"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            },
+            "high": {
+              "value": 100,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-spo2-nov",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "59408-5",
+              "display": "Oxygen saturation"
+            }
+          ],
+          "text": "Oxygen saturation"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-urgent-2026"
+        },
+        "effectiveDateTime": "2026-11-28T14:08:00-05:00",
+        "valueQuantity": {
+          "value": 95,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 95,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 100,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p002-temp-nov",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8310-5",
+              "display": "Body temperature"
+            }
+          ],
+          "text": "Body temperature"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p002-urgent-2026"
+        },
+        "effectiveDateTime": "2026-11-28T14:08:00-05:00",
+        "valueQuantity": {
+          "value": 37.1,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 36.1,
+              "unit": "Cel",
+              "system": "http://unitsofmeasure.org",
+              "code": "Cel"
+            },
+            "high": {
+              "value": 37.8,
+              "unit": "Cel",
+              "system": "http://unitsofmeasure.org",
+              "code": "Cel"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p002-urgent-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Urgent visit note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p002"
+        },
+        "date": "2026-11-28T14:35:00-05:00",
+        "author": [
+          {
+            "reference": "Practitioner/demo-clinician",
+            "display": "Synthetic Primary Care Clinician"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/fhir-enc-p002-urgent-2026"
+            }
+          ]
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIHVyZ2VudC1jYXJlIG5vdGUuIFdoZWV6aW5nIHJlcG9ydGVkIGFmdGVyIHNlYXNvbmFsIGV4cG9zdXJlLiBPeHlnZW4gc2F0dXJhdGlvbiBhbmQgdml0YWwgc2lnbnMgZG9jdW1lbnRlZC4gRm9sbG93LXVwIHdpdGggcHJpbWFyeSBjYXJlIGlzIGxpc3RlZCBpbiB0aGUgc291cmNlIHBsYW4u"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "fhir-enc-p003-chronic-2026",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-type",
+                "code": "chronic-care-follow-up",
+                "display": "Chronic care follow-up"
+              }
+            ],
+            "text": "Chronic care follow-up"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "period": {
+          "start": "2026-08-26T13:00:00-04:00",
+          "end": "2026-08-26T13:40:00-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "urn:healthshare-rag:demo-visit-reason",
+                "code": "synthetic",
+                "display": "Review of thyroid replacement and routine laboratory monitoring"
+              }
+            ],
+            "text": "Review of thyroid replacement and routine laboratory monitoring"
+          }
+        ],
+        "participant": [
+          {
+            "type": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                    "code": "ATND",
+                    "display": "attender"
+                  }
+                ],
+                "text": "attender"
+              }
+            ],
+            "individual": {
+              "reference": "Practitioner/demo-clinician",
+              "display": "Synthetic Primary Care Clinician"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization/demo-clinic",
+          "display": "West Clinic"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location/demo-room",
+              "display": "West Clinic · Room 4"
+            },
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-bp-sys-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8480-6",
+              "display": "Systolic blood pressure"
+            }
+          ],
+          "text": "Systolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:08:00-04:00",
+        "valueQuantity": {
+          "value": 118,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 140,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-bp-dia-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8462-4",
+              "display": "Diastolic blood pressure"
+            }
+          ],
+          "text": "Diastolic blood pressure"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:08:00-04:00",
+        "valueQuantity": {
+          "value": 74,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmHg"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            },
+            "high": {
+              "value": 90,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmHg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-pulse-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8867-4",
+              "display": "Heart rate"
+            }
+          ],
+          "text": "Heart rate"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:08:00-04:00",
+        "valueQuantity": {
+          "value": 69,
+          "unit": "/min",
+          "system": "http://unitsofmeasure.org",
+          "code": "/min"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 60,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            },
+            "high": {
+              "value": 100,
+              "unit": "/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-weight-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "29463-7",
+              "display": "Body weight"
+            }
+          ],
+          "text": "Body weight"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:08:00-04:00",
+        "valueQuantity": {
+          "value": 64.8,
+          "unit": "kg",
+          "system": "http://unitsofmeasure.org",
+          "code": "kg"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-alt-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "1742-6",
+              "display": "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"
+            }
+          ],
+          "text": "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:20:00-04:00",
+        "valueQuantity": {
+          "value": 26,
+          "unit": "U/L",
+          "system": "http://unitsofmeasure.org",
+          "code": "U/L"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 7,
+              "unit": "U/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "U/L"
+            },
+            "high": {
+              "value": 56,
+              "unit": "U/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "U/L"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fhir-p003-creatinine-aug",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2160-0",
+              "display": "Creatinine [Mass/volume] in Serum or Plasma"
+            }
+          ],
+          "text": "Creatinine [Mass/volume] in Serum or Plasma"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "effectiveDateTime": "2026-08-26T13:20:00-04:00",
+        "valueQuantity": {
+          "value": 0.9,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 0.6,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "high": {
+              "value": 1.2,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "fhir-p003-condition-hypothyroid",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ],
+            "text": "Problem List Item"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "40930008",
+              "display": "Hypothyroidism"
+            }
+          ],
+          "text": "Hypothyroidism"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "onsetDateTime": "2023-05-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "fhir-p003-med-levothyroxine",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "text": "Levothyroxine 50 mcg tablet"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "encounter": {
+          "reference": "Encounter/fhir-enc-p003-chronic-2026"
+        },
+        "authoredOn": "2026-08-26",
+        "requester": {
+          "reference": "Practitioner/demo-clinician",
+          "display": "Synthetic Primary Care Clinician"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Take 1 tablet by mouth each morning before food."
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "fhir-p003-allergy-latex",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ],
+          "text": "Confirmed"
+        },
+        "type": "allergy",
+        "category": [
+          "medication"
+        ],
+        "criticality": "low",
+        "code": {
+          "coding": [
+            {
+              "system": "urn:healthshare-rag:demo-allergen",
+              "code": "latex",
+              "display": "Latex"
+            }
+          ],
+          "text": "Latex"
+        },
+        "patient": {
+          "reference": "Patient/fhir-p003"
+        },
+        "recordedDate": "2025-06-05",
+        "reaction": [
+          {
+            "manifestation": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:healthshare-rag:demo-reaction",
+                    "code": "contact-dermatitis",
+                    "display": "Contact dermatitis"
+                  }
+                ],
+                "text": "Contact dermatitis"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "fhir-p003-chronic-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "type": {
+          "text": "Chronic-care follow-up note"
+        },
+        "subject": {
+          "reference": "Patient/fhir-p003"
+        },
+        "date": "2026-08-26T13:35:00-04:00",
+        "author": [
+          {
+            "reference": "Practitioner/demo-clinician",
+            "display": "Synthetic Primary Care Clinician"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/fhir-enc-p003-chronic-2026"
+            }
+          ]
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIGNocm9uaWMtY2FyZSBmb2xsb3ctdXAuIFRoeXJvaWQgcmVwbGFjZW1lbnQgbWVkaWNhdGlvbiBpcyBsaXN0ZWQgZm9yIHJlY29uY2lsaWF0aW9uLiBSb3V0aW5lIGxhYm9yYXRvcnkgcmVzdWx0cyByZXZpZXdlZCBhbmQgZm9sbG93LXVwIGludGVydmFsIGRvY3VtZW50ZWQu"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

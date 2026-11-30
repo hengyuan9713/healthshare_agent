@@ -1,0 +1,19 @@
+# Local macOS metadata
+.DS_Store
+
+# Mutable local demo databases; replayable fixtures remain in source control.
+/healthshare_rag/data/*.sqlite
+/healthshare_rag/data/*.sqlite-shm
+/healthshare_rag/data/*.sqlite-wal
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local virtual environments and tool caches
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/

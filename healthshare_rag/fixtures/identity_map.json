@@ -1,0 +1,38 @@
+[
+  {
+    "source_system": "FHIR_DEMO",
+    "external_patient_id": "fhir-p001",
+    "patient_ids": [
+      "P001"
+    ]
+  },
+  {
+    "source_system": "FHIR_DEMO",
+    "external_patient_id": "fhir-p003",
+    "patient_ids": [
+      "P003"
+    ]
+  },
+  {
+    "source_system": "FHIR_DEMO",
+    "external_patient_id": "fhir-p002",
+    "patient_ids": [
+      "P002"
+    ]
+  },
+  {
+    "source_system": "HL7_DEMO",
+    "external_patient_id": "MRN-P002",
+    "patient_ids": [
+      "P002"
+    ]
+  },
+  {
+    "source_system": "FHIR_DEMO",
+    "external_patient_id": "ambiguous-patient-demo",
+    "patient_ids": [
+      "P001",
+      "P002"
+    ]
+  }
+]
