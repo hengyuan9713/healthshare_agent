@@ -1,0 +1,42 @@
+{
+  "manifest_version": 1,
+  "source_bundle": "demo_fhir_bundle.json",
+  "generator": "hand-authored",
+  "seed": null,
+  "sha256": "6f384b8ee9c2cd8d77d35d4525e01887c6bdf236fa3a322a6aca7b851a1f2013",
+  "resource_counts": {
+    "raw_by_resource_type": {
+      "AllergyIntolerance": 3,
+      "Condition": 3,
+      "DocumentReference": 6,
+      "Encounter": 6,
+      "MedicationRequest": 3,
+      "Observation": 23,
+      "Patient": 3
+    },
+    "unique_by_resource_type_and_id": {
+      "AllergyIntolerance": 3,
+      "Condition": 3,
+      "DocumentReference": 6,
+      "Encounter": 6,
+      "MedicationRequest": 3,
+      "Observation": 22,
+      "Patient": 3
+    },
+    "raw_total": 47,
+    "unique_total": 46
+  },
+  "fixture_patient_ids": [
+    "fhir-p001",
+    "fhir-p002",
+    "fhir-p003"
+  ],
+  "duplicate_resource_versions": [
+    {
+      "resource_type": "Observation",
+      "id": "fhir-p001-creatinine",
+      "versions": ["1", "2"]
+    }
+  ],
+  "scope_note": "Source-fixture provenance only; this is not a Synthea generation, population, or import manifest."
+}

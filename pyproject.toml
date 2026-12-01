@@ -18,8 +18,16 @@ web = [
   "streamlit>=1.32,<2",
 ]
 llm = ["openai>=1.66,<3", "mcp[cli]>=2.3,<3"]
+agno = [
+  "agno==3.2.1",
+  "fastmcp==4.1.8",
+  "mcp[cli]==2.3.0",
+  "openai==2.54.0",
+]
 mcp = ["mcp[cli]>=2.3,<3"]
 mcp-auth = ["mcp[cli]>=2.3,<3", "PyJWT[crypto]>=2.10,<3"]
+fhir-http = ["httpx>=0.27,<1"]
+mongo = ["pymongo>=4.13,<5"]
 notebook = ["notebook>=7,<8"]
 test = [
   "scikit-learn>=1.3,<2",
@@ -29,6 +37,7 @@ test = [
 
 [project.scripts]
 healthrag = "healthshare_rag.cli:main"
+healthrag-synthea = "healthshare_rag.synthea:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

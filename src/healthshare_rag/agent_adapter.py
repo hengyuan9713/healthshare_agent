@@ -9,18 +9,18 @@ from copy import deepcopy
 from pathlib import Path
 
 if __package__:
-    from .service import HealthRAGError, HealthRAGService
+    from .service import HealthRAGError, HealthRAGService, backend_child_environment
 else:  # pragma: no cover - supports running app.py from package folder
-    from service import HealthRAGError, HealthRAGService
+    from service import HealthRAGError, HealthRAGService, backend_child_environment
 
 
 def safe_provider_error_message(provider, error):
     """Summarize provider failures without rendering exception text or secrets."""
     name = "Gemini" if provider == "gemini" else "OpenAI"
-    if isinstance(error, RuntimeError) and (
-        'Install the "mcp" extra' in str(error) or 'Install the "llm" extra' in str(error)
+    if isinstance(error, RuntimeError) and any(
+        f'Install the "{extra}" extra' in str(error) for extra in ("mcp", "llm", "agno")
     ):
-        return 'Chat dependencies are missing. Install with `python -m pip install -e ".[web,llm,mcp]"`, then restart the app.'
+        return 'Chat dependencies are missing. Install with `python -m pip install -e ".[web,llm,mcp,agno]"`, then restart the app.'
     messages = {
         400: f"{name} rejected the request (HTTP 400). Check the model and tool-call request format.",
         401: f"{name} rejected the API key (HTTP 401). Re-enter the key for this provider.",
@@ -48,11 +48,10 @@ def safe_provider_error_message(provider, error):
             leaves.append(current)
 
     for item in leaves:
-        if isinstance(item, RuntimeError) and (
-            'Install the "mcp" extra' in str(item)
-            or 'Install the "llm" extra' in str(item)
+        if isinstance(item, RuntimeError) and any(
+            f'Install the "{extra}" extra' in str(item) for extra in ("mcp", "llm", "agno")
         ):
-            return 'Chat dependencies are missing. Install with `python -m pip install -e ".[web,llm,mcp]", then restart the app.'
+            return 'Chat dependencies are missing. Install with `python -m pip install -e ".[web,llm,mcp,agno]"`, then restart the app.'
 
     for item in leaves:
         status = getattr(item, "status_code", None)
@@ -180,7 +179,7 @@ class ServiceAgentTools:
             if name in self.PATIENT_SCOPED_TOOLS:
                 if not self.patient_id:
                     raise HealthRAGError(
-                        "invalid_patient_id", "Ask which demo patient to focus on before querying an individual chart."
+                        "invalid_patient_id", "Ask which synthetic demo patient ID or name to focus on before querying an individual chart."
                     )
                 if arguments.get("patient_id") != self.patient_id:
                     raise HealthRAGError(
@@ -410,7 +409,10 @@ def _mcp_tool_specs(tools):
 
 
 def _mcp_result_payload(result):
-    structured = getattr(result, "structuredContent", None)
+    missing = object()
+    structured = getattr(result, "structured_content", missing)
+    if structured is missing:
+        structured = getattr(result, "structuredContent", None)
     if structured is not None:
         payload = structured
     else:
@@ -418,7 +420,10 @@ def _mcp_result_payload(result):
             item.text for item in (getattr(result, "content", None) or [])
             if getattr(item, "text", None) is not None
         ]
-        if getattr(result, "isError", False):
+        is_error = getattr(result, "is_error", missing)
+        if is_error is missing:
+            is_error = getattr(result, "isError", False)
+        if is_error:
             return {"error": True, "details": text_blocks or ["MCP tool call failed."]}
         if len(text_blocks) == 1:
             try:
@@ -473,6 +478,14 @@ async def _run_mcp_agent(*, question, provider, api_key, model=None, system_prom
         "HEALTHRAG_CHAT_PATIENT_ID": patient_id or "",
         "PYTHONPATH": str(project_root),
     })
+    child_env.update(backend_child_environment())
+    if __package__:
+        from .pubmed import configured_ncbi_email
+    else:  # pragma: no cover - supports running app.py from package folder
+        from pubmed import configured_ncbi_email
+    configured_email = configured_ncbi_email()
+    if configured_email:
+        child_env["HEALTHRAG_NCBI_EMAIL"] = configured_email
     server_params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "healthshare_rag.mcp_server"],

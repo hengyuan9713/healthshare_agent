@@ -191,6 +191,18 @@ class HealthRAGAgentTests(unittest.TestCase):
         self.assertIn("Gemini rejected the API key", message)
         self.assertNotIn("sensitive-key-value", message)
 
+    def test_nested_missing_agno_dependency_hint_has_valid_install_command(self):
+        from healthshare_rag.agent_adapter import safe_provider_error_message
+
+        error = ExceptionGroup(
+            "cleanup",
+            [RuntimeError('Install the "agno" extra to use the Agno runtime.')],
+        )
+        message = safe_provider_error_message("openai", error)
+
+        self.assertIn('python -m pip install -e ".[web,llm,mcp,agno]"', message)
+        self.assertNotIn("Install the \"agno\" extra", message)
+
 
 if __name__ == "__main__":
     unittest.main()

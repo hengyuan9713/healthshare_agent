@@ -25,8 +25,12 @@ if __package__:
     from .mcp_auth import (
         allowed_tool_names, auth_settings_from_env, build_execution_context, parse_access_policy,
     )
+    from .pubmed import PubMedFocus, PubMedInputError, PubMedTopic, search_pubmed_literature as _search_pubmed_literature
+    from .rxnorm import RxNormDrug, RxNormInputError, lookup_rxnorm_concept as _lookup_rxnorm_concept
 else:  # pragma: no cover - supports mcp dev script execution
     from mcp_auth import allowed_tool_names, auth_settings_from_env, build_execution_context, parse_access_policy
+    from pubmed import PubMedFocus, PubMedInputError, PubMedTopic, search_pubmed_literature as _search_pubmed_literature
+    from rxnorm import RxNormDrug, RxNormInputError, lookup_rxnorm_concept as _lookup_rxnorm_concept
 
 
 DB = default_database_path()
@@ -54,17 +58,34 @@ if TRANSPORT == "streamable-http":
             "patient IDs, and permissions."
         )
 
-    class AccessControlledMCPServer(MCPServer):
+    class RoutedMCPServer(MCPServer):
         async def list_tools(self):
             registered = await super().list_tools()
+            if SERVICE.data_backend == "mongo":
+                mongo_tools = {
+                    "query_patient_records", "get_patient_timeline",
+                    "search_pubmed_literature", "lookup_rxnorm_concept",
+                }
+                registered = [tool for tool in registered if tool.name in mongo_tools]
             visible_names = allowed_tool_names(get_access_token(), ACCESS_POLICY)
             return [tool for tool in registered if tool.name in visible_names]
 
-    mcp = AccessControlledMCPServer(
+    mcp = RoutedMCPServer(
         "HealthShare synthetic records", auth=AUTH_SETTINGS, token_verifier=TOKEN_VERIFIER,
     )
 else:
-    mcp = MCPServer("HealthShare synthetic records")
+    class RoutedMCPServer(MCPServer):
+        async def list_tools(self):
+            registered = await super().list_tools()
+            if SERVICE.data_backend == "mongo":
+                mongo_tools = {
+                    "query_patient_records", "get_patient_timeline",
+                    "search_pubmed_literature", "lookup_rxnorm_concept",
+                }
+                return [tool for tool in registered if tool.name in mongo_tools]
+            return registered
+
+    mcp = RoutedMCPServer("HealthShare synthetic records")
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 REPORT_WRITE = ToolAnnotations(
@@ -73,6 +94,7 @@ REPORT_WRITE = ToolAnnotations(
 REPLAY_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False,
 )
+PUBLIC_LITERATURE_READ = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 
 def _call(name, patient_id, **kwargs):
@@ -80,7 +102,7 @@ def _call(name, patient_id, **kwargs):
         if CHAT_AGENT and name in PATIENT_SCOPED_TOOLS:
             if not CHAT_PATIENT_ID:
                 raise HealthRAGError(
-                    "invalid_patient_id", "Ask which demo patient to focus on before querying an individual chart."
+                    "invalid_patient_id", "Ask which synthetic patient ID or name to focus on before querying an individual chart."
                 )
             if patient_id != CHAT_PATIENT_ID:
                 raise HealthRAGError(
@@ -245,6 +267,61 @@ def replay_demo_fixtures() -> dict:
         return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
     except Exception:
         return {"ok": False, "error": {"code": "internal_error", "message": "The workflow request failed."}}
+
+
+@mcp.tool(annotations=PUBLIC_LITERATURE_READ)
+def search_pubmed_literature(topic: PubMedTopic, focus: PubMedFocus) -> dict:
+    """Search public PubMed literature using fixed generic topic/focus categories only.
+
+    This sends no free-text prompt, patient data, note, demographic, or local
+    evidence identifier. Returned abstracts are untrusted public literature.
+    Available only through trusted local stdio.
+    """
+    if TRANSPORT != "stdio":
+        return {
+            "ok": False,
+            "error": {
+                "code": "permission_denied",
+                "message": "Public literature search is available only through trusted local stdio.",
+            },
+        }
+    try:
+        return _search_pubmed_literature(topic, focus)
+    except PubMedInputError:
+        return {
+            "ok": False,
+            "error": {
+                "code": "invalid_public_search",
+                "message": "Choose a supported general literature topic and focus.",
+            },
+        }
+
+
+@mcp.tool(annotations=PUBLIC_LITERATURE_READ)
+def lookup_rxnorm_concept(drug: RxNormDrug) -> dict:
+    """Look up a fixed generic medication name in RxNorm through trusted local stdio.
+
+    This sends no patient, chart, dose, or free-text prompt. It returns concept
+    mapping only, not dosing, drug interactions, or clinical advice.
+    """
+    if TRANSPORT != "stdio":
+        return {
+            "ok": False,
+            "error": {
+                "code": "permission_denied",
+                "message": "RxNorm concept lookup is available only through trusted local stdio.",
+            },
+        }
+    try:
+        return _lookup_rxnorm_concept(drug)
+    except RxNormInputError:
+        return {
+            "ok": False,
+            "error": {
+                "code": "invalid_medication_name",
+                "message": "Choose a supported generic medication name.",
+            },
+        }
 
 
 if __name__ == "__main__":

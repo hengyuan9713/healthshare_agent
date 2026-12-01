@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "source_bundle": "fhir_golden_scenario_bundle.json",
+  "generator": "hand-authored",
+  "seed": null,
+  "sha256": "133a1d65a150766693f04b5ebc1b9057a1640caa55ed71d3ca23c3e9cfc3f03e",
+  "resource_counts": {
+    "raw_by_resource_type": {
+      "AllergyIntolerance": 1,
+      "Condition": 1,
+      "DocumentReference": 2,
+      "Encounter": 1,
+      "MedicationRequest": 2,
+      "Observation": 4,
+      "Patient": 12
+    },
+    "unique_by_resource_type_and_id": {
+      "AllergyIntolerance": 1,
+      "Condition": 1,
+      "DocumentReference": 2,
+      "Encounter": 1,
+      "MedicationRequest": 2,
+      "Observation": 3,
+      "Patient": 12
+    },
+    "raw_total": 23,
+    "unique_total": 22
+  },
+  "fixture_patient_ids": [
+    "scenario-p001",
+    "scenario-p002",
+    "scenario-p003",
+    "scenario-p004",
+    "scenario-p005",
+    "scenario-p006",
+    "scenario-p007",
+    "scenario-p008",
+    "scenario-p009",
+    "scenario-p010",
+    "scenario-p011",
+    "scenario-p012"
+  ],
+  "patient_count": 12,
+  "duplicate_resource_versions": [
+    {
+      "resource_type": "Observation",
+      "id": "scenario-p002-creatinine",
+      "versions": [
+        "1",
+        "2"
+      ]
+    }
+  ],
+  "patient_references": {
+    "count": 11,
+    "all_resolve_in_bundle": true
+  },
+  "scope_note": "Test-only hand-authored scenario bundle; not part of demo app data, not a Synthea population/import, and not HAPI-validated."
+}

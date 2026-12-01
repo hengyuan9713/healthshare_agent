@@ -1,0 +1,444 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p001",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 01"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1971-02-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p002",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 02"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1972-03-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p003",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 03"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1973-04-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p004",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 04"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1974-05-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p005",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 05"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1975-06-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p006",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 06"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1976-07-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p007",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 07"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1977-08-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p008",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 08"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1978-09-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p009",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 09"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1979-01-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p010",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 10"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1980-02-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p011",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 11"
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1981-03-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "scenario-p012",
+        "meta": {
+          "versionId": "1"
+        },
+        "name": [
+          {
+            "text": "Golden Scenario Patient 12"
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1982-04-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "scenario-p002-creatinine",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "subject": {
+          "reference": "Patient/scenario-p002"
+        },
+        "effectiveDateTime": "2026-02-10",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2160-0",
+              "display": "Creatinine"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 1.1,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "scenario-p002-creatinine",
+        "meta": {
+          "versionId": "2"
+        },
+        "status": "final",
+        "subject": {
+          "reference": "Patient/scenario-p002"
+        },
+        "effectiveDateTime": "2026-02-12",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2160-0",
+              "display": "Creatinine"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 1.0,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "scenario-p004-asthma",
+        "meta": {
+          "versionId": "1"
+        },
+        "subject": {
+          "reference": "Patient/scenario-p004"
+        },
+        "clinicalStatus": {
+          "text": "active"
+        },
+        "code": {
+          "text": "Asthma"
+        },
+        "onsetDateTime": "2020-04-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "scenario-p005-metformin",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "active",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/scenario-p005"
+        },
+        "authoredOn": "2026-05-05",
+        "medicationCodeableConcept": {
+          "text": "Metformin 500 mg tablet"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "scenario-p006-peanut-allergy",
+        "meta": {
+          "versionId": "1"
+        },
+        "clinicalStatus": {
+          "text": "active"
+        },
+        "patient": {
+          "reference": "Patient/scenario-p006"
+        },
+        "code": {
+          "text": "Peanuts"
+        },
+        "recordedDate": "2021-06-07"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "scenario-p007-visit",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "subject": {
+          "reference": "Patient/scenario-p007"
+        },
+        "period": {
+          "start": "2026-07-08T09:00:00Z",
+          "end": "2026-07-08T09:30:00Z"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "scenario-p008-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "subject": {
+          "reference": "Patient/scenario-p008"
+        },
+        "date": "2026-08-09T12:00:00Z",
+        "description": "Synthetic visit summary",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "U3ludGhldGljIG5vdGUu"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "scenario-p009-string-result",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "subject": {
+          "reference": "Patient/scenario-p009"
+        },
+        "effectiveDateTime": "2026-09-10",
+        "valueString": "trace ketones",
+        "code": {
+          "text": "Synthetic urine ketone result"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "scenario-p010-not-performed",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "vital-signs"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/scenario-p010"
+        },
+        "effectiveDateTime": "2026-10-11",
+        "dataAbsentReason": {
+          "text": "Not performed"
+        },
+        "code": {
+          "text": "Synthetic laboratory test"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "scenario-p011-stopped-medication",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "stopped",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/scenario-p011"
+        },
+        "authoredOn": "2026-11-12",
+        "medicationCodeableConcept": {
+          "text": "Synthetic short-course medication"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "scenario-p012-metadata-only-note",
+        "meta": {
+          "versionId": "1"
+        },
+        "status": "current",
+        "subject": {
+          "reference": "Patient/scenario-p012"
+        },
+        "date": "2026-12-13",
+        "description": "Metadata-only synthetic note",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "title": "No body supplied in metadata-only scenario"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

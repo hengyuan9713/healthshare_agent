@@ -56,8 +56,8 @@ class HealthRAGServiceTests(unittest.TestCase):
 
     def test_skill_listing_does_not_eagerly_include_instructions(self):
         skills = self.service.list_skills("laboratory")
-        self.assertEqual([skill["name"] for skill in skills], ["lab-review"])
-        self.assertNotIn("instructions", skills[0])
+        self.assertEqual([skill["name"] for skill in skills], ["lab-review", "trend-analysis"])
+        self.assertTrue(all("instructions" not in skill for skill in skills))
         detail = self.service.describe_skill("lab-review")
         self.assertIn("instructions", detail)
 
@@ -72,7 +72,7 @@ class HealthRAGServiceTests(unittest.TestCase):
         self.service.ingest_demo_fixtures(context)
         agent_tools = ServiceAgentTools(self.service, "P001", "test-agent")
         result = run_agent("Can you generate a patient report for this patient?", agent_tools,
-                           mode="llm", provider="openai")
+                           mode="offline")
         self.assertEqual(result["mode"], "report")
         self.assertEqual(len(result["trace"]), 1)
         self.assertEqual(result["trace"][0]["tool"], "generate_patient_report")

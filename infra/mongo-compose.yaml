@@ -1,0 +1,25 @@
+services:
+  mongodb:
+    image: mongo:8.0.38-noble
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-healthrag}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Copy .env.mongo.example to .env.mongo and set a local password}
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mongosh --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}" --password "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval "db.adminCommand(''ping'').ok"'
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 12
+    labels:
+      org.healthshare-rag.data: synthetic
+      org.healthshare-rag.environment: local-development
+
+volumes:
+  mongo_data:
+    name: healthrag-synthea-mongodb-data

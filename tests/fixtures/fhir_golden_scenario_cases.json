@@ -1,0 +1,164 @@
+{
+  "fixture_source": "fhir_golden_scenario_bundle.json",
+  "scope": "Direct FHIR resource lookups only; prompt values are illustrative, not evaluated.",
+  "cases": [
+    {
+      "case_id": "scenario-p001-patient-read",
+      "prompt": "What name, gender, and birth date are in this synthetic Patient resource?",
+      "patient_id": "scenario-p001",
+      "resource_type": "Patient",
+      "resource_id": "scenario-p001",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "name.0.text": "Golden Scenario Patient 01",
+        "gender": "female",
+        "birthDate": "1971-02-15"
+      }
+    },
+    {
+      "case_id": "scenario-p002-latest-observation-version",
+      "prompt": "What value, unit, and date are recorded in the latest synthetic creatinine observation?",
+      "patient_id": "scenario-p002",
+      "resource_type": "Observation",
+      "resource_id": "scenario-p002-creatinine",
+      "expected_status": "ok",
+      "expected_source_version": "2",
+      "expected_fields": {
+        "meta.versionId": "2",
+        "effectiveDateTime": "2026-02-12",
+        "valueQuantity.value": 1.0,
+        "valueQuantity.code": "mg/dL"
+      }
+    },
+    {
+      "case_id": "scenario-p003-missing-observation",
+      "prompt": "Is the requested synthetic Observation resource present for this patient?",
+      "patient_id": "scenario-p003",
+      "resource_type": "Observation",
+      "resource_id": "scenario-p003-absent",
+      "expected_status": "empty",
+      "expected_fields": {}
+    },
+    {
+      "case_id": "scenario-p004-condition",
+      "prompt": "What condition text and onset date are recorded?",
+      "patient_id": "scenario-p004",
+      "resource_type": "Condition",
+      "resource_id": "scenario-p004-asthma",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "code.text": "Asthma",
+        "onsetDateTime": "2020-04-02"
+      }
+    },
+    {
+      "case_id": "scenario-p005-medication-request",
+      "prompt": "What medication name and authored date are present in this request?",
+      "patient_id": "scenario-p005",
+      "resource_type": "MedicationRequest",
+      "resource_id": "scenario-p005-metformin",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "status": "active",
+        "authoredOn": "2026-05-05",
+        "medicationCodeableConcept.text": "Metformin 500 mg tablet"
+      }
+    },
+    {
+      "case_id": "scenario-p006-allergy-intolerance",
+      "prompt": "What allergen and recorded date appear in the resource?",
+      "patient_id": "scenario-p006",
+      "resource_type": "AllergyIntolerance",
+      "resource_id": "scenario-p006-peanut-allergy",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "code.text": "Peanuts",
+        "recordedDate": "2021-06-07"
+      }
+    },
+    {
+      "case_id": "scenario-p007-encounter-period",
+      "prompt": "What is the status and start time for this encounter?",
+      "patient_id": "scenario-p007",
+      "resource_type": "Encounter",
+      "resource_id": "scenario-p007-visit",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "status": "finished",
+        "period.start": "2026-07-08T09:00:00Z"
+      }
+    },
+    {
+      "case_id": "scenario-p008-document-reference",
+      "prompt": "What description and date are listed for this document?",
+      "patient_id": "scenario-p008",
+      "resource_type": "DocumentReference",
+      "resource_id": "scenario-p008-note",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "description": "Synthetic visit summary",
+        "date": "2026-08-09T12:00:00Z"
+      }
+    },
+    {
+      "case_id": "scenario-p009-string-observation",
+      "prompt": "What string result is recorded in this synthetic observation?",
+      "patient_id": "scenario-p009",
+      "resource_type": "Observation",
+      "resource_id": "scenario-p009-string-result",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "valueString": "trace ketones",
+        "effectiveDateTime": "2026-09-10"
+      }
+    },
+    {
+      "case_id": "scenario-p010-absent-value-observation",
+      "prompt": "What absent-value reason is recorded for this observation?",
+      "patient_id": "scenario-p010",
+      "resource_type": "Observation",
+      "resource_id": "scenario-p010-not-performed",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "dataAbsentReason.text": "Not performed",
+        "effectiveDateTime": "2026-10-11"
+      }
+    },
+    {
+      "case_id": "scenario-p011-stopped-medication",
+      "prompt": "What status, medication name, and authored date are recorded?",
+      "patient_id": "scenario-p011",
+      "resource_type": "MedicationRequest",
+      "resource_id": "scenario-p011-stopped-medication",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "status": "stopped",
+        "authoredOn": "2026-11-12",
+        "medicationCodeableConcept.text": "Synthetic short-course medication"
+      }
+    },
+    {
+      "case_id": "scenario-p012-metadata-only-document",
+      "prompt": "What description and status are recorded for this metadata-only document?",
+      "patient_id": "scenario-p012",
+      "resource_type": "DocumentReference",
+      "resource_id": "scenario-p012-metadata-only-note",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "status": "current",
+        "description": "Metadata-only synthetic note",
+        "date": "2026-12-13"
+      }
+    }
+  ]
+}

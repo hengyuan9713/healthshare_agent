@@ -1,0 +1,163 @@
+{
+  "fixture_source": "src/healthshare_rag/fixtures/demo_fhir_bundle.json",
+  "scope": "Known answers assert only values present in the synthetic FHIR fixture.",
+  "cases": [
+    {
+      "case_id": "p001-patient-demographics",
+      "prompt": "What name and birth date are recorded for Demo Patient A?",
+      "patient_id": "fhir-p001",
+      "resource_type": "Patient",
+      "resource_id": "fhir-p001",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "name.0.text": "Demo Patient A",
+        "birthDate": "1982-04-12"
+      }
+    },
+    {
+      "case_id": "p001-creatinine-latest-version",
+      "prompt": "What value, unit, and effective date are recorded for Demo Patient A's latest creatinine observation?",
+      "patient_id": "fhir-p001",
+      "resource_type": "Observation",
+      "resource_id": "fhir-p001-creatinine",
+      "expected_status": "ok",
+      "expected_source_version": "2",
+      "expected_fields": {
+        "meta.versionId": "2",
+        "effectiveDateTime": "2026-03-10T10:15:00-05:00",
+        "valueQuantity.value": 97.24,
+        "valueQuantity.code": "umol/L"
+      }
+    },
+    {
+      "case_id": "p001-a1c-july",
+      "prompt": "What A1c value and effective date are recorded for Demo Patient A in the July observation?",
+      "patient_id": "fhir-p001",
+      "resource_type": "Observation",
+      "resource_id": "fhir-p001-a1c-jul",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "effectiveDateTime": "2026-07-12T09:15:00-04:00",
+        "valueQuantity.value": 5.6,
+        "valueQuantity.code": "%"
+      }
+    },
+    {
+      "case_id": "p001-amlodipine-request",
+      "prompt": "Which medication name and authored date are listed in Demo Patient A's medication request?",
+      "patient_id": "fhir-p001",
+      "resource_type": "MedicationRequest",
+      "resource_id": "fhir-p001-med-amlodipine",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "authoredOn": "2026-07-12",
+        "medicationCodeableConcept.text": "Amlodipine 5 mg tablet"
+      }
+    },
+    {
+      "case_id": "p002-patient-demographics",
+      "prompt": "What name and birth date are recorded for Demo Patient B?",
+      "patient_id": "fhir-p002",
+      "resource_type": "Patient",
+      "resource_id": "fhir-p002",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "name.0.text": "Demo Patient B",
+        "birthDate": "1975-11-02"
+      }
+    },
+    {
+      "case_id": "p002-asthma-condition",
+      "prompt": "What condition text and onset date are recorded for Demo Patient B?",
+      "patient_id": "fhir-p002",
+      "resource_type": "Condition",
+      "resource_id": "fhir-p002-condition-asthma",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "code.text": "Asthma",
+        "onsetDateTime": "2018-09-04"
+      }
+    },
+    {
+      "case_id": "p002-oxygen-saturation-november",
+      "prompt": "What oxygen saturation value, unit, and effective date are recorded for Demo Patient B in November?",
+      "patient_id": "fhir-p002",
+      "resource_type": "Observation",
+      "resource_id": "fhir-p002-spo2-nov",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "effectiveDateTime": "2026-11-28T14:08:00-05:00",
+        "valueQuantity.value": 95,
+        "valueQuantity.code": "%"
+      }
+    },
+    {
+      "case_id": "p002-albuterol-request",
+      "prompt": "Which medication name and authored date are listed in Demo Patient B's medication request?",
+      "patient_id": "fhir-p002",
+      "resource_type": "MedicationRequest",
+      "resource_id": "fhir-p002-med-albuterol",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "authoredOn": "2026-05-14",
+        "medicationCodeableConcept.text": "Albuterol 90 mcg inhaler"
+      }
+    },
+    {
+      "case_id": "p003-patient-demographics",
+      "prompt": "What name and birth date are recorded for Demo Patient C?",
+      "patient_id": "fhir-p003",
+      "resource_type": "Patient",
+      "resource_id": "fhir-p003",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "name.0.text": "Demo Patient C",
+        "birthDate": "1991-07-28"
+      }
+    },
+    {
+      "case_id": "p003-alt-august",
+      "prompt": "What ALT value, unit, and effective date are recorded for Demo Patient C in August?",
+      "patient_id": "fhir-p003",
+      "resource_type": "Observation",
+      "resource_id": "fhir-p003-alt-aug",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "effectiveDateTime": "2026-08-26T13:20:00-04:00",
+        "valueQuantity.value": 26,
+        "valueQuantity.code": "U/L"
+      }
+    },
+    {
+      "case_id": "p003-levothyroxine-request",
+      "prompt": "Which medication name and authored date are listed in Demo Patient C's medication request?",
+      "patient_id": "fhir-p003",
+      "resource_type": "MedicationRequest",
+      "resource_id": "fhir-p003-med-levothyroxine",
+      "expected_status": "ok",
+      "expected_source_version": "1",
+      "expected_fields": {
+        "authoredOn": "2026-08-26",
+        "medicationCodeableConcept.text": "Levothyroxine 50 mcg tablet"
+      }
+    },
+    {
+      "case_id": "p003-medication-request-absent",
+      "prompt": "Is a MedicationRequest with logical ID fhir-p003-med-liothyronine present for Demo Patient C?",
+      "patient_id": "fhir-p003",
+      "resource_type": "MedicationRequest",
+      "resource_id": "fhir-p003-med-liothyronine",
+      "expected_status": "empty",
+      "expected_fields": {}
+    }
+  ]
+}

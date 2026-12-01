@@ -9,14 +9,18 @@ import pandas as pd
 import streamlit as st
 
 if __package__:
-    from .agent_adapter import ServiceAgentTools, run_mcp_agent, safe_provider_error_message
-    from .healthrag import UNIFIED_SYSTEM, is_cohort_request, report_request_type, run_agent
+    from .agent_adapter import safe_provider_error_message
+    from .healthrag import MONGO_SYSTEM, UNIFIED_SYSTEM, is_cohort_request, report_request_type
     from .service import HealthRAGError, HealthRAGService, default_database_path
+    from .runtime import RequestContext, RuntimeOptions, create_agent_runtime, run_agent_runtime_sync
+    from .trace_support import trace_evidence_payload, unverified_citations
     from .workspace_views import render_data_pipeline, render_patient_timeline, render_reports_review
 else:  # pragma: no cover - supports `streamlit run app.py` from package folder
-    from agent_adapter import ServiceAgentTools, run_mcp_agent, safe_provider_error_message
-    from healthrag import UNIFIED_SYSTEM, is_cohort_request, report_request_type, run_agent
+    from agent_adapter import safe_provider_error_message
+    from healthrag import MONGO_SYSTEM, UNIFIED_SYSTEM, is_cohort_request, report_request_type
     from service import HealthRAGError, HealthRAGService, default_database_path
+    from runtime import RequestContext, RuntimeOptions, create_agent_runtime, run_agent_runtime_sync
+    from trace_support import trace_evidence_payload, unverified_citations
     from workspace_views import render_data_pipeline, render_patient_timeline, render_reports_review
 
 
@@ -26,19 +30,29 @@ st.markdown(
     unsafe_allow_html=True,
 )
 DB = default_database_path()
+AGENT_RUNTIME = create_agent_runtime()
 
 
 @st.cache_resource
 def application_service():
     service = HealthRAGService(DB)
     service.initialize_demo_data()
-    service.ingest_demo_fixtures(service.demo_context("streamlit"))
+    if service.data_backend == "sqlite":
+        service.ingest_demo_fixtures(service.demo_context("streamlit"))
     return service
 
 
 service = application_service()
 patients = service.list_patients()
 patient_labels = {row["patient_id"]: row["name"] for row in patients}
+if st.session_state.get("_healthrag_data_backend") != service.data_backend:
+    for state_key in ("messages", "active_patient_id", "last_request_scope", "workspace_patient_id"):
+        st.session_state.pop(state_key, None)
+    st.session_state["_healthrag_data_backend"] = service.data_backend
+if st.session_state.get("active_patient_id") not in patient_labels:
+    st.session_state.pop("active_patient_id", None)
+if st.session_state.get("workspace_patient_id") not in patient_labels:
+    st.session_state["workspace_patient_id"] = next(iter(patient_labels), "")
 PATIENT_ALIASES = {
     "P001": ("demo patient a", "patient a"),
     "P002": ("demo patient b", "patient b"),
@@ -73,23 +87,42 @@ def _explicit_patient_mentions(question):
     return sorted(matches)
 
 
+def _mongo_patient_choice_text():
+    return "; ".join(f"{patient_id} — {name}" for patient_id, name in patient_labels.items())
+
+
 def _assistant_system(focus_id=None, ambiguous_patients=False):
     if ambiguous_patients:
         focus = "The request names multiple individual demo patients. Ask which one to focus on; do not query patient or cohort data."
     elif focus_id:
-        focus = (
-            f"Current patient focus: {focus_id} — {patient_labels[focus_id]}. "
-            "Patient-specific tools are scoped to this patient; summarize_cohort remains aggregate-only over the demo cohort."
+        scope = (
+            "Only bounded patient-scoped FHIR chart reads are available from Mongo."
+            if service.data_backend == "mongo"
+            else "Patient-specific tools are scoped to this patient; summarize_cohort remains aggregate-only over the demo cohort."
         )
+        focus = f"Current patient focus: {focus_id} — {patient_labels[focus_id]}. {scope}"
     else:
-        focus = "No patient focus has been set. Ask the user to name a demo patient before any individual-chart query."
+        focus = (
+            "No patient focus has been set. Ask the user to name one of the synthetic patients shown in the sidebar before a chart query."
+            if service.data_backend == "mongo"
+            else "No patient focus has been set. Ask the user to name a demo patient before any individual-chart query."
+        )
+    if service.data_backend == "mongo":
+        focus += (
+            " The active data source is the imported Synthea MongoDB population. Use query_patient_records "
+            "for patient, observation, encounter, condition, medication, allergy, or document-reference data. "
+            "Results are bounded and can report truncation. No SQLite-backed cohort, notes-search, report, "
+            "triage, or feed-replay workflow is available in this mode."
+        )
+        focus += " Available synthetic patient IDs and names: " + _mongo_patient_choice_text() + "."
     instructions = [
-        UNIFIED_SYSTEM,
+        MONGO_SYSTEM if service.data_backend == "mongo" else UNIFIED_SYSTEM,
         focus,
         "You own routing for every user turn. Read the complete conversation, then answer directly, ask one concise clarification, or call the most relevant workflow through the discovered MCP tools. The app does not select tools for you. Tool results are current evidence; never treat previous assistant messages as evidence.",
     ]
     skill_ids = []
-    for summary in service.list_skills():
+    available_skills = service.list_skills() if service.data_backend == "sqlite" else []
+    for summary in available_skills:
         skill_id = summary["name"]
         if skill_id == "healthrag-cli":
             continue
@@ -107,6 +140,8 @@ def _assistant_system(focus_id=None, ambiguous_patients=False):
 
 def _assistant_tool_names(question, cohort=False, pipeline=False):
     """Expose only tools relevant to this turn; state-changing ingestion is opt-in."""
+    if service.data_backend == "mongo":
+        return ["query_patient_records"]
     if pipeline:
         return ["replay_demo_fixtures"]
     if cohort:
@@ -149,6 +184,8 @@ def _trace_action(step):
         "generate_patient_report": "Generate source-linked report draft",
         "query_records": "Read patient chart records",
         "replay_demo_fixtures": "Replay synthetic interoperability feeds",
+        "search_pubmed_literature": "Search external public literature",
+        "lookup_rxnorm_concept": "Look up external RxNorm concept",
     }
     return labels.get(step.get("tool"), str(step.get("tool", "Workflow")).replace("_", " ").capitalize())
 
@@ -164,19 +201,23 @@ def _record_trace_rows(step, payload):
             normalized = row.get("normalized") if isinstance(row.get("normalized"), dict) else {}
             label = (normalized.get("test") or normalized.get("display") or normalized.get("reason")
                      or normalized.get("medication") or normalized.get("allergen") or normalized.get("name")
-                     or normalized.get("text") or row.get("text") or row.get("record_type") or "Record")
+                     or normalized.get("text") or row.get("name") or row.get("title") or row.get("text")
+                     or row.get("record_type") or "Record")
             value = normalized.get("value", row.get("value"))
             unit = normalized.get("unit", row.get("unit"))
             detail = f"{label}: {_display_value(value)} {unit or ''}".strip() if value is not None else _display_value(label)
             effective = row.get("effective")
             if isinstance(effective, dict):
                 effective = effective.get("value")
-            effective = effective or row.get("observed_at") or row.get("visit_date") or row.get("note_date")
+            effective = (effective or row.get("observed_at") or row.get("visit_date")
+                         or row.get("note_date") or row.get("publication_date"))
             rows.append({
                 "Activity": action,
                 "Finding": detail,
                 "Date": _display_value(effective),
                 "Evidence ID": row.get("evidence_id") or row.get("record_id") or row.get("lab_id") or row.get("note_id") or "—",
+                "Source": row.get("source") or "",
+                "URL": row.get("url") or "",
             })
         for point in payload.get("points", []) if isinstance(payload.get("points"), list) else []:
             rows.append({
@@ -237,36 +278,17 @@ def _record_trace_rows(step, payload):
                 "Finding": _display_value(finding),
                 "Date": row.get("observed_at") or row.get("visit_date") or row.get("note_date") or "—",
                 "Evidence ID": next((row[key] for key in ("evidence_id", "record_id", "lab_id", "encounter_id", "note_id") if row.get(key)), "—"),
+                "Source": row.get("source") or "",
+                "URL": row.get("url") or "",
             })
     return rows
-
-
-def _unverified_citations(result):
-    known = set()
-
-    def collect(value):
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if key in {"evidence_id", "record_id", "lab_id", "encounter_id", "note_id", "aggregate_id"} and isinstance(item, str):
-                    known.add(item)
-                elif key == "source_ids" and isinstance(item, list):
-                    known.update(source_id for source_id in item if isinstance(source_id, str))
-                collect(item)
-        elif isinstance(value, list):
-            for item in value:
-                collect(item)
-
-    collect(result.get("trace") or [])
-    answer = result.get("answer", "")
-    cited = set(re.findall(r"\[((?:SRC-[A-Za-z0-9-]+)|(?:AGG-[A-Za-z0-9-]+)|(?:[LEN]\d{2,5}))\]", answer))
-    return sorted(cited - known)
 
 
 def _render_visuals(trace):
     for step in trace:
         if step.get("tool") not in {"analyze_patient_trends", "summarize_cohort"}:
             continue
-        payload = (step.get("result") or {}).get("rows")
+        payload = trace_evidence_payload(step)
         if not isinstance(payload, dict):
             continue
         if step.get("tool") == "analyze_patient_trends" and payload.get("points"):
@@ -313,7 +335,7 @@ def render_result(result):
     if provider:
         provider_name = {"openai": "OpenAI", "gemini": "Gemini", "offline": "Offline"}.get(provider, provider)
         st.caption(f"Answer engine: {provider_name}")
-    unknown = _unverified_citations(result)
+    unknown = unverified_citations(result)
     if unknown:
         st.warning("These citation labels were not returned by the evidence tools: " + ", ".join(unknown))
     if result.get("skills"):
@@ -322,8 +344,8 @@ def render_result(result):
     if trace:
         _render_visuals(trace)
         with st.expander(f"Sources and analysis details · {len(trace)} operation(s)"):
-            st.caption("Evidence IDs identify the supporting synthetic source records. Aggregate rows do not contain patient-level evidence IDs.")
-            rows = [row for step in trace for row in _record_trace_rows(step, (step.get("result") or {}).get("rows"))]
+            st.caption("Evidence IDs identify supporting records. Public literature is separate from synthetic chart evidence; aggregate rows do not contain patient-level evidence IDs.")
+            rows = [row for step in trace for row in _record_trace_rows(step, trace_evidence_payload(step))]
             if rows:
                 st.dataframe(rows, width="stretch", hide_index=True)
             else:
@@ -381,19 +403,36 @@ def _is_explicit_pipeline_request(question):
 with st.sidebar:
     st.header("HealthShare")
     st.caption("Synthetic EHR assistant")
-    section = st.radio("Workspace", ["Assistant", "Patient timeline", "Reports & review", "Data pipeline"], key="workspace_section")
-    st.markdown("**Built-in capabilities**")
-    st.markdown(
-        "- Patient history and visit context\n"
-        "- Lab and vital trends with charts\n"
-        "- Aggregate cohort counts and distributions\n"
-        "- Replay synthetic FHIR/HL7 feeds on explicit request\n"
-        "- Source-linked report drafts"
+    workspace_options = (
+        ["Assistant", "Patient timeline"] if service.data_backend == "mongo"
+        else ["Assistant", "Patient timeline", "Reports & review", "Data pipeline"]
     )
+    if st.session_state.get("workspace_section") not in workspace_options:
+        st.session_state["workspace_section"] = workspace_options[0]
+    section = st.radio("Workspace", workspace_options, key="workspace_section")
+    st.markdown("**Built-in capabilities**")
+    if service.data_backend == "mongo":
+        st.markdown(
+            "- Patient history from imported Synthea FHIR\n"
+            "- Bounded lab, vital, visit, condition, medication, and allergy reads\n"
+            "- Source IDs and integrity hashes from MongoDB"
+        )
+    else:
+        st.markdown(
+            "- Patient history and visit context\n"
+            "- Lab and vital trends with charts\n"
+            "- Aggregate cohort counts and distributions\n"
+            "- Replay synthetic FHIR/HL7 feeds on explicit request\n"
+            "- Source-linked report drafts"
+        )
     st.divider()
     runtime_api_key = None
     mode = st.session_state.get("chat_mode", "offline")
     if section == "Assistant":
+        if service.data_backend == "mongo":
+            with st.expander("Synthetic Mongo patient IDs and names"):
+                for patient in patients:
+                    st.caption(f"{patient['patient_id']} — {patient['name']}")
         st.divider()
         mode = st.selectbox(
             "Answer engine", ["offline", "openai", "gemini"],
@@ -401,6 +440,7 @@ with st.sidebar:
             format_func=lambda value: {"offline": "Offline", "openai": "OpenAI", "gemini": "Gemini"}[value],
         )
         st.caption("Offline uses deterministic workflows without a key. OpenAI and Gemini send every turn through the selected provider, which chooses whether to answer, clarify, or call an MCP workflow.")
+        st.caption(f"Chart data source: {'Synthea MongoDB' if service.data_backend == 'mongo' else 'local SQLite'}.")
     else:
         st.selectbox(
             "Patient chart", list(patient_labels),
@@ -433,16 +473,29 @@ with st.sidebar:
     if section == "Assistant":
         st.divider()
         with st.expander("Example questions", expanded=False):
-            st.markdown(
-                "- Summarize Demo Patient A’s history and visits.\n"
-                "- Show P001’s creatinine trend with dates and source IDs.\n"
-                "- How many demo patients have hypertension?\n"
-                "- Replay the synthetic FHIR and HL7 feeds.\n"
-                "- Draft a source-linked encounter report for Demo Patient B.\n"
-                "- Compare cohort lab summaries for 2026."
-            )
+            if service.data_backend == "mongo":
+                example_patient = patients[0]
+                st.markdown(
+                    f"- Summarize {example_patient['name']}’s history and visits.\n"
+                    f"- Review recent labs for {example_patient['patient_id']} with dates and source IDs.\n"
+                    f"- List active conditions for {example_patient['name']}.\n"
+                    f"- Review medication requests for {example_patient['patient_id']}."
+                )
+            else:
+                st.markdown(
+                    "- Summarize Demo Patient A’s history and visits.\n"
+                    "- Show P001’s creatinine trend with dates and source IDs.\n"
+                    "- How many demo patients have hypertension?\n"
+                    "- Replay the synthetic FHIR and HL7 feeds.\n"
+                    "- Draft a source-linked encounter report for Demo Patient B.\n"
+                    "- Compare cohort lab summaries for 2026."
+                )
     st.markdown("**Interoperability**")
-    st.caption("FHIR R4 Bundle · HL7 v2 ORU fixtures. Live Epic OAuth/API access is not configured.")
+    st.caption(
+        "Imported synthetic FHIR R4 population in Mongo."
+        if service.data_backend == "mongo"
+        else "FHIR R4 Bundle · HL7 v2 ORU fixtures. Live Epic OAuth/API access is not configured."
+    )
     if st.button("Clear conversation"):
         st.session_state["messages"] = []
         st.session_state.pop("active_patient_id", None)
@@ -457,7 +510,11 @@ if section == "Assistant":
 
     with chat_column:
         st.subheader("Ask about the record")
-        st.caption("Name a demo patient in your prompt, or ask for an aggregate across the demo cohort. Follow-up questions keep the active chart focus.")
+        st.caption(
+            "Name one of the synthetic patients listed in the sidebar. Follow-up questions keep the active chart focus."
+            if service.data_backend == "mongo"
+            else "Name a demo patient in your prompt, or ask for an aggregate across the demo cohort. Follow-up questions keep the active chart focus."
+        )
         messages = st.session_state.setdefault("messages", [])
         for message in messages:
             with st.chat_message(message["role"]):
@@ -466,7 +523,11 @@ if section == "Assistant":
                 else:
                     st.write(message["text"])
 
-        question = st.chat_input("Ask about history, trends, reports, or the cohort")
+        question = st.chat_input(
+            "Ask about a patient’s history, labs, visits, conditions, medications, or allergies"
+            if service.data_backend == "mongo"
+            else "Ask about history, trends, reports, or the cohort"
+        )
         if question:
             mentions = _explicit_patient_mentions(question)
             follow_up = _is_follow_up(question)
@@ -500,22 +561,36 @@ if section == "Assistant":
                 }
             elif mode == "offline" and general_chat:
                 response = {
-                    "answer": "I can summarize a synthetic patient chart, review dated labs or vitals, calculate an aggregate cohort summary, and draft a source-linked report. Name P001, P002, or P003 for an individual chart.",
+                    "answer": (
+                        "I can summarize a patient’s imported synthetic FHIR chart, including observations, visits, conditions, medication requests, and allergies. Choose a patient from the sidebar list."
+                        if service.data_backend == "mongo"
+                        else "I can summarize a synthetic patient chart, review dated labs or vitals, calculate an aggregate cohort summary, and draft a source-linked report. Name P001, P002, or P003 for an individual chart."
+                    ),
                     "trace": [], "provider": "offline",
                 }
             elif mode == "offline" and patient_specific and not active_patient_id:
                 response = {
-                    "answer": "Which demo patient should I review? Please name Demo Patient A (P001), Demo Patient B (P002), or Demo Patient C (P003). For a cohort question, ask for an aggregate across demo patients.",
+                    "answer": (
+                        "Which synthetic patient should I review? Please choose one of the IDs or names in the sidebar."
+                        if service.data_backend == "mongo"
+                        else "Which demo patient should I review? Please name Demo Patient A (P001), Demo Patient B (P002), or Demo Patient C (P003). For a cohort question, ask for an aggregate across demo patients."
+                    ),
                     "trace": [], "provider": "offline",
                 }
             elif mode == "offline":
                 focus_id = active_patient_id if patient_specific else None
-                agent_tools = ServiceAgentTools(
-                    service, focus_id, "streamlit-assistant",
-                    tool_names=_assistant_tool_names(question, cohort, pipeline),
+                answer = run_agent_runtime_sync(
+                    AGENT_RUNTIME,
+                    question,
+                    RequestContext(patient_id=focus_id),
+                    RuntimeOptions(
+                        mode="offline",
+                        service=service,
+                        interface="streamlit-assistant",
+                        tool_names=tuple(_assistant_tool_names(question, cohort, pipeline)),
+                    ),
                 )
-                response = run_agent(question, agent_tools, mode="offline")
-                response.setdefault("provider", "offline")
+                response = answer.to_response()
             else:
                 # The provider sees the full tool catalog through MCP and chooses
                 # whether to answer, clarify, or invoke a workflow. Patient focus is
@@ -532,15 +607,21 @@ if section == "Assistant":
                 else:
                     try:
                         with st.spinner("Reviewing the requested records…"):
-                            response = run_mcp_agent(
-                                question=question,
-                                provider=mode,
+                            answer = run_agent_runtime_sync(
+                                AGENT_RUNTIME,
+                                question,
+                                RequestContext(
+                                    patient_id=focus_id,
+                                    history=tuple(prior_history),
+                                ),
+                                RuntimeOptions(
+                                    mode=mode,
+                                    system_prompt=system_prompt,
+                                    database_path=DB,
+                                ),
                                 api_key=api_key,
-                                system_prompt=system_prompt,
-                                history=prior_history,
-                                database_path=DB,
-                                patient_id=focus_id,
                             )
+                        response = answer.to_response()
                         response["skills"] = selected_skills
                     except Exception as exc:
                         response = {"answer": safe_provider_error_message(mode, exc), "trace": []}
@@ -574,22 +655,41 @@ if section == "Assistant":
                 st.metric("Visits represented", visit_count)
                 st.caption(f"Synthetic record span: {first_date} to {last_date}")
                 evidence_count = len(timeline)
-                st.caption(f"Accepted source records: {evidence_count}")
+                st.caption(
+                    f"Mongo records returned (bounded): {evidence_count}"
+                    if service.data_backend == "mongo"
+                    else f"Accepted source records: {evidence_count}"
+                )
             except HealthRAGError as exc:
                 st.warning(f"{exc.code}: {exc.message}")
         else:
             st.info("No individual chart focus yet")
-            st.caption("Start by naming P001, P002, or P003 in your prompt.")
+            st.caption(
+                "Start with one patient ID or name from the sidebar list."
+                if service.data_backend == "mongo"
+                else "Start by naming P001, P002, or P003 in your prompt."
+            )
 
         st.markdown("### What you can ask")
-        st.markdown(
-            "**History**\n\nSummarize visits, conditions, medications, and notes.\n\n"
-            "**Trends**\n\nCompare dated lab or vital measurements and see a chart.\n\n"
-            "**Cohorts**\n\nAsk for aggregate counts or measure distributions.\n\n"
-            "**Reports**\n\nRequest a deterministic report draft with evidence IDs."
-        )
+        if service.data_backend == "mongo":
+            st.markdown(
+                "**History**\n\nSummarize a named patient's imported synthetic FHIR chart.\n\n"
+                "**Labs and vitals**\n\nReview bounded dated observations and their source IDs.\n\n"
+                "**Visits and problems**\n\nReview encounters, conditions, medication requests, and allergies."
+            )
+        else:
+            st.markdown(
+                "**History**\n\nSummarize visits, conditions, medications, and notes.\n\n"
+                "**Trends**\n\nCompare dated lab or vital measurements and see a chart.\n\n"
+                "**Cohorts**\n\nAsk for aggregate counts or measure distributions.\n\n"
+                "**Reports**\n\nRequest a deterministic report draft with evidence IDs."
+            )
         st.markdown("### Connected formats")
-        st.caption("FHIR R4 and HL7 v2 ORU demo fixtures are normalized into a shared timeline with source provenance.")
+        st.caption(
+            "Imported synthetic FHIR R4 resources are read from the patient-scoped Mongo collection."
+            if service.data_backend == "mongo"
+            else "FHIR R4 and HL7 v2 ORU demo fixtures are normalized into a shared timeline with source provenance."
+        )
 
 
 else:

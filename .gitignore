@@ -1,10 +1,15 @@
 # Local macOS metadata
 .DS_Store
 
+# Local-only HAPI sandbox credentials
+.env
+.env.mongo
+
 # Mutable local demo database; replayable fixtures remain in source control.
 /data/*.sqlite
 /data/*.sqlite-shm
 /data/*.sqlite-wal
+/data/synthea/
 
 # Python bytecode
 __pycache__/

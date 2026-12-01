@@ -5,14 +5,19 @@ registered tools; it does not expose SQL, shell commands, or an LLM by default.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 import os
+import re
 import sqlite3
 import uuid
 from collections.abc import Mapping
+from urllib.parse import quote_plus
 
 import yaml
 
@@ -139,6 +144,42 @@ def default_database_path() -> Path:
     return Path.home() / ".healthrag" / "demo.sqlite"
 
 
+def configured_data_backend(value: str | None = None) -> str:
+    """Select Mongo when this checkout has its local Mongo config, else SQLite."""
+    configured = os.getenv("HEALTHRAG_DATA_BACKEND") if value is None else value
+    if isinstance(configured, str) and configured.strip():
+        backend = configured.strip().lower()
+    else:
+        project_root = Path(__file__).resolve().parents[2]
+        env_file = Path(os.getenv("MONGO_ENV_FILE", project_root / ".env.mongo")).expanduser()
+        if not env_file.is_absolute():
+            env_file = project_root / env_file
+        backend = "mongo" if env_file.is_file() else "sqlite"
+    if backend not in {"sqlite", "mongo"}:
+        raise ValueError("HEALTHRAG_DATA_BACKEND must be 'sqlite' or 'mongo'.")
+    return backend
+
+
+def backend_child_environment() -> dict[str, str]:
+    """Return only the backend settings a local MCP child needs."""
+    backend = configured_data_backend()
+    values = {"HEALTHRAG_DATA_BACKEND": backend}
+    if backend == "mongo":
+        project_root = Path(__file__).resolve().parents[2]
+        configured_file = Path(os.getenv("MONGO_ENV_FILE", project_root / ".env.mongo")).expanduser()
+        if not configured_file.is_absolute():
+            configured_file = project_root / configured_file
+        values["MONGO_ENV_FILE"] = str(configured_file.resolve())
+        for key in (
+            "HEALTHRAG_MONGO_URI", "HEALTHRAG_MONGO_DATABASE", "HEALTHRAG_MONGO_COLLECTION",
+            "MONGO_DATABASE", "MONGO_COLLECTION", "MONGO_INITDB_ROOT_USERNAME",
+            "MONGO_INITDB_ROOT_PASSWORD",
+        ):
+            if key in os.environ:
+                values[key] = os.environ[key]
+    return values
+
+
 class HealthRAGService:
     """Application operations shared by user-facing and agent-facing adapters."""
 
@@ -146,6 +187,7 @@ class HealthRAGService:
 
     def __init__(self, database_path: str | Path | None = None, skill_dirs=None):
         self.database_path = Path(database_path).expanduser() if database_path else default_database_path()
+        self.data_backend = configured_data_backend()
         self._builtin_skill_dir = Path(__file__).parent / "skills"
         self._skill_dirs = [Path(p).expanduser() for p in (skill_dirs or self._configured_skill_dirs())]
         self._skills: dict[str, SkillDefinition] = {}
@@ -155,6 +197,14 @@ class HealthRAGService:
 
     @property
     def database_ready(self) -> bool:
+        if self.data_backend == "mongo":
+            try:
+                capabilities = self._run_mongo(lambda backend: backend.capabilities())
+                return capabilities.status == "ok" and any(
+                    item.resource_type == "Patient" for item in capabilities.resources
+                )
+            except Exception:
+                return False
         if not self.database_path.is_file():
             return False
         try:
@@ -169,6 +219,22 @@ class HealthRAGService:
 
     def initialize_demo_data(self):
         """Explicitly create/migrate and seed this local synthetic demo database."""
+        if self.data_backend == "mongo":
+            try:
+                patients = self.list_patients()
+            except HealthRAGError as exc:
+                raise HealthRAGError(
+                    "mongo_not_ready",
+                    "The configured Mongo database is unavailable or has no verified patient population.",
+                ) from exc
+            if not patients:
+                raise HealthRAGError(
+                    "mongo_not_ready",
+                    "The configured Mongo database is unavailable or has no verified patient population.",
+                )
+            return {"ok": True, "backend": "mongo", "database_ready": True,
+                    "patient_count": len(patients), "initialized": False,
+                    "message": "Using the imported synthetic Mongo population."}
         was_ready = self.database_ready
         try:
             ensure_workflow_schema(self.database_path)
@@ -179,10 +245,74 @@ class HealthRAGService:
 
     def _require_database_ready(self):
         if not self.database_ready:
+            if self.data_backend == "mongo":
+                raise HealthRAGError(
+                    "mongo_not_ready",
+                    "The configured Mongo database is unavailable or has no verified patient population.",
+                )
             raise HealthRAGError(
                 "database_not_initialized",
                 "The demo database is not initialized. Run `healthrag init` first.",
             )
+
+    @staticmethod
+    def _new_mongo_backend():
+        if __package__:
+            from .fhir_mongo import MongoFHIRBackend
+        else:  # pragma: no cover - supports direct Streamlit script execution
+            from fhir_mongo import MongoFHIRBackend
+
+        uri = os.getenv("HEALTHRAG_MONGO_URI", "").strip()
+        if not uri:
+            project_root = Path(__file__).resolve().parents[2]
+            env_file = Path(os.getenv("MONGO_ENV_FILE", project_root / ".env.mongo")).expanduser()
+            if not env_file.is_absolute():
+                env_file = project_root / env_file
+            if __package__:
+                from .synthea import _mongo_credentials
+            else:  # pragma: no cover - supports direct Streamlit script execution
+                from synthea import _mongo_credentials
+
+            username, password = _mongo_credentials(env_file)
+            uri = (
+                f"mongodb://{quote_plus(username)}:{quote_plus(password)}"
+                "@127.0.0.1:27018/?authSource=admin"
+            )
+        database_name = (
+            os.getenv("HEALTHRAG_MONGO_DATABASE")
+            or os.getenv("MONGO_DATABASE")
+            or "healthrag_synthea"
+        )
+        collection_name = (
+            os.getenv("HEALTHRAG_MONGO_COLLECTION")
+            or os.getenv("MONGO_COLLECTION")
+            or "fhir_resources"
+        )
+        return MongoFHIRBackend(
+            uri,
+            database_name=database_name,
+            collection_name=collection_name,
+        )
+
+    @classmethod
+    def _run_mongo(cls, operation):
+        """Run one async Mongo operation safely from the synchronous service API."""
+        def run():
+            async def invoke():
+                backend = cls._new_mongo_backend()
+                try:
+                    return await operation(backend)
+                finally:
+                    await backend.close()
+
+            return asyncio.run(invoke())
+
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return run()
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="healthrag-mongo") as pool:
+            return pool.submit(run).result()
 
     @staticmethod
     def _configured_skill_dirs():
@@ -191,6 +321,13 @@ class HealthRAGService:
 
     def demo_context(self, interface: str, patient_id: str | None = None) -> ExecutionContext:
         """Create a local synthetic-data context for this demo deployment only."""
+        if self.data_backend == "mongo":
+            patient_ids = {row["patient_id"] for row in self.list_patients()}
+            if patient_id is not None:
+                if patient_id not in patient_ids:
+                    raise HealthRAGError("unknown_patient", "Unknown patient_id.")
+                patient_ids = {patient_id}
+            return ExecutionContext.local_demo(patient_ids, interface)
         self._require_database_ready()
         with closing(sqlite3.connect(self.database_path)) as conn:
             rows = conn.execute("SELECT patient_id FROM patients ORDER BY patient_id").fetchall()
@@ -352,6 +489,422 @@ class HealthRAGService:
             compact.append(item)
         return compact
 
+    @staticmethod
+    def _fhir_display(value):
+        if not isinstance(value, dict):
+            return ""
+        direct_display = value.get("display")
+        if isinstance(direct_display, str) and direct_display.strip():
+            return " ".join(direct_display.split())[:300]
+        text = value.get("text")
+        if isinstance(text, str) and text.strip():
+            return " ".join(text.split())[:300]
+        codings = value.get("coding")
+        if isinstance(codings, list):
+            for coding in codings[:5]:
+                if not isinstance(coding, dict):
+                    continue
+                for key in ("display", "code"):
+                    item = coding.get(key)
+                    if isinstance(item, str) and item.strip():
+                        return " ".join(item.split())[:300]
+        return ""
+
+    @staticmethod
+    def _fhir_effective(resource: dict, resource_type: str):
+        candidates = {
+            "Observation": (
+                resource.get("effectiveDateTime"),
+                (resource.get("effectivePeriod") or {}).get("start") if isinstance(resource.get("effectivePeriod"), dict) else None,
+                resource.get("effectiveInstant"), resource.get("issued"),
+            ),
+            "Encounter": (
+                (resource.get("period") or {}).get("start") if isinstance(resource.get("period"), dict) else None,
+                resource.get("date"),
+            ),
+            "Condition": (
+                resource.get("onsetDateTime"),
+                (resource.get("onsetPeriod") or {}).get("start") if isinstance(resource.get("onsetPeriod"), dict) else None,
+                resource.get("recordedDate"),
+            ),
+            "MedicationRequest": (resource.get("authoredOn"),),
+            "AllergyIntolerance": (resource.get("onsetDateTime"), resource.get("recordedDate")),
+            "DocumentReference": (resource.get("date"),),
+            "Patient": (resource.get("birthDate"),),
+        }.get(resource_type, ())
+        return next((item.strip() for item in candidates if isinstance(item, str) and item.strip()), None)
+
+    @classmethod
+    def _mongo_record_row(cls, record, patient_id: str):
+        resource = record.resource
+        resource_type = record.resource_type
+        resource_id = record.resource_id
+        source = {
+            "source_system": "Synthea MongoDB",
+            "resource_type": resource_type,
+            "source_record_id": resource_id,
+            "source_version": (
+                (resource.get("meta") or {}).get("versionId")
+                if isinstance(resource.get("meta"), dict) else None
+            ) or record.evidence.get("resource_sha256", "")[:16],
+            "payload_hash": record.evidence.get("resource_sha256", ""),
+            "bundle_hash": record.evidence.get("bundle_sha256", ""),
+        }
+        record_type = "note" if resource_type == "DocumentReference" else resource_type.casefold()
+        normalized: dict[str, Any] = {}
+
+        if resource_type == "Patient":
+            names = resource.get("name")
+            name = ""
+            if isinstance(names, list) and names and isinstance(names[0], dict):
+                item = names[0]
+                name = item.get("text", "") if isinstance(item.get("text"), str) else ""
+                if not name:
+                    given = item.get("given")
+                    parts = [value.strip() for value in given[:5] if isinstance(value, str) and value.strip()] if isinstance(given, list) else []
+                    family = item.get("family")
+                    if isinstance(family, str) and family.strip():
+                        parts.append(family.strip())
+                    name = " ".join(parts)
+            identifiers = resource.get("identifier")
+            mrn = ""
+            if isinstance(identifiers, list):
+                mrn = next((item.get("value", "") for item in identifiers[:5]
+                            if isinstance(item, dict) and isinstance(item.get("value"), str)), "")
+            normalized = {
+                "name": " ".join(name.split())[:200] or patient_id,
+                "mrn": mrn,
+                "birth_date": resource.get("birthDate"),
+                "administrative_gender": resource.get("gender"),
+                "language": cls._fhir_display(resource.get("communication", [{}])[0].get("language"))
+                if isinstance(resource.get("communication"), list) and resource.get("communication")
+                and isinstance(resource.get("communication")[0], dict) else "",
+                "active": resource.get("active"),
+            }
+            record_type = "patient"
+        elif resource_type == "Observation":
+            code = cls._fhir_display(resource.get("code")) or "Observation"
+            categories = resource.get("category") if isinstance(resource.get("category"), list) else []
+            category_values = [
+                cls._fhir_display(item) for item in categories[:5] if isinstance(item, dict)
+            ]
+            category_text = " ".join(category_values).casefold()
+            category_codes = []
+            for item in categories[:5]:
+                if isinstance(item, dict) and isinstance(item.get("coding"), list):
+                    category_codes.extend(
+                        str(coding.get("code", "")).casefold()
+                        for coding in item["coding"][:5] if isinstance(coding, dict)
+                    )
+            if "vital-signs" in category_codes or "vital" in category_text:
+                record_type = "vital"
+            elif "laboratory" in category_text or "lab" in category_codes:
+                record_type = "lab"
+            else:
+                record_type = "observation"
+            quantity = resource.get("valueQuantity") if isinstance(resource.get("valueQuantity"), dict) else {}
+            value = quantity.get("value")
+            unit = quantity.get("unit") or quantity.get("code") or ""
+            if value is None:
+                for field in ("valueString", "valueInteger", "valueBoolean", "valueCodeableConcept"):
+                    candidate = resource.get(field)
+                    if candidate is not None:
+                        value = cls._fhir_display(candidate) if field == "valueCodeableConcept" else candidate
+                        break
+            components = []
+            for component in resource.get("component", [])[:5] if isinstance(resource.get("component"), list) else []:
+                if not isinstance(component, dict):
+                    continue
+                component_quantity = component.get("valueQuantity")
+                component_quantity = component_quantity if isinstance(component_quantity, dict) else {}
+                component_value = component_quantity.get("value")
+                component_unit = component_quantity.get("unit") or component_quantity.get("code") or ""
+                if component_value is None:
+                    component_value = component.get("valueString")
+                components.append({
+                    "test": cls._fhir_display(component.get("code")) or "Component",
+                    "value": component_value,
+                    "unit": component_unit,
+                })
+            ref_ranges = []
+            for item in resource.get("referenceRange", [])[:3] if isinstance(resource.get("referenceRange"), list) else []:
+                if not isinstance(item, dict):
+                    continue
+                low = item.get("low") if isinstance(item.get("low"), dict) else {}
+                high = item.get("high") if isinstance(item.get("high"), dict) else {}
+                ref_ranges.append({
+                    "low": low.get("value"), "high": high.get("value"),
+                    "text": item.get("text", ""),
+                })
+            normalized = {
+                "test": code, "display": code, "value": value, "unit": unit,
+                "status": resource.get("status"), "category": category_values,
+                "interpretation": cls._fhir_display(resource.get("interpretation", [{}])[0])
+                if isinstance(resource.get("interpretation"), list) and resource.get("interpretation")
+                and isinstance(resource.get("interpretation")[0], dict) else "",
+                "components": components, "reference_range": ref_ranges,
+                "encounter_id": ((resource.get("encounter") or {}).get("reference", "").rsplit("/", 1)[-1]
+                                 if isinstance(resource.get("encounter"), dict) else ""),
+            }
+        elif resource_type == "Encounter":
+            encounter_class = resource.get("class") if isinstance(resource.get("class"), dict) else {}
+            types = resource.get("type") if isinstance(resource.get("type"), list) else []
+            reasons = resource.get("reasonCode") if isinstance(resource.get("reasonCode"), list) else []
+            locations = resource.get("location") if isinstance(resource.get("location"), list) else []
+            normalized = {
+                "status": resource.get("status"),
+                "class_code": encounter_class.get("code", ""),
+                "class_display": encounter_class.get("display", ""),
+                "type": next((cls._fhir_display(item) for item in types[:5] if isinstance(item, dict)), ""),
+                "reason": next((cls._fhir_display(item) for item in reasons[:5] if isinstance(item, dict)), ""),
+                "locations": [item.get("location", {}).get("display", "") for item in locations[:3]
+                              if isinstance(item, dict) and isinstance(item.get("location"), dict)],
+                "service_provider": (resource.get("serviceProvider") or {}).get("display", "")
+                if isinstance(resource.get("serviceProvider"), dict) else "",
+            }
+            record_type = "encounter"
+        elif resource_type == "Condition":
+            normalized = {
+                "display": cls._fhir_display(resource.get("code")) or "Condition",
+                "clinical_status": cls._fhir_display(resource.get("clinicalStatus")),
+                "verification_status": cls._fhir_display(resource.get("verificationStatus")),
+                "category": [cls._fhir_display(item) for item in resource.get("category", [])[:4]
+                             if isinstance(item, dict)] if isinstance(resource.get("category"), list) else [],
+                "onset": cls._fhir_effective(resource, resource_type),
+                "encounter_id": ((resource.get("encounter") or {}).get("reference", "").rsplit("/", 1)[-1]
+                                 if isinstance(resource.get("encounter"), dict) else ""),
+            }
+            record_type = "condition"
+        elif resource_type == "MedicationRequest":
+            medication = resource.get("medicationCodeableConcept")
+            if not isinstance(medication, dict):
+                medication = resource.get("medicationReference") if isinstance(resource.get("medicationReference"), dict) else {}
+            dosage = []
+            for item in resource.get("dosageInstruction", [])[:3] if isinstance(resource.get("dosageInstruction"), list) else []:
+                if not isinstance(item, dict):
+                    continue
+                text = item.get("text")
+                if isinstance(text, str) and text.strip():
+                    dosage.append(" ".join(text.split())[:160])
+                else:
+                    dose_rates = item.get("doseAndRate")
+                    if isinstance(dose_rates, list) and dose_rates and isinstance(dose_rates[0], dict):
+                        dose = dose_rates[0].get("doseQuantity")
+                        if isinstance(dose, dict):
+                            dosage.append(f"{dose.get('value', '')} {dose.get('unit', '')}".strip())
+            normalized = {
+                "medication": cls._fhir_display(medication) or "Medication request",
+                "status": resource.get("status"), "intent": resource.get("intent"),
+                "authored_on": resource.get("authoredOn"),
+                "dosage": "; ".join(dosage),
+                "requester": (resource.get("requester") or {}).get("display", "")
+                if isinstance(resource.get("requester"), dict) else "",
+                "encounter_id": ((resource.get("encounter") or {}).get("reference", "").rsplit("/", 1)[-1]
+                                 if isinstance(resource.get("encounter"), dict) else ""),
+            }
+            record_type = "medication"
+        elif resource_type == "AllergyIntolerance":
+            reactions = []
+            for reaction in resource.get("reaction", [])[:3] if isinstance(resource.get("reaction"), list) else []:
+                if not isinstance(reaction, dict):
+                    continue
+                reactions.extend(
+                    cls._fhir_display(item.get("manifestation"))
+                    for item in reaction.get("manifestation", [])[:3] if isinstance(item, dict)
+                )
+            normalized = {
+                "allergen": cls._fhir_display(resource.get("code")) or "Allergy",
+                "clinical_status": cls._fhir_display(resource.get("clinicalStatus")),
+                "verification_status": cls._fhir_display(resource.get("verificationStatus")),
+                "criticality": resource.get("criticality"),
+                "category": resource.get("category", []),
+                "recorded_date": resource.get("recordedDate"),
+                "reactions": reactions,
+            }
+            record_type = "allergy"
+        elif resource_type == "DocumentReference":
+            content = resource.get("content") if isinstance(resource.get("content"), list) else []
+            titles = []
+            for item in content[:3]:
+                attachment = item.get("attachment") if isinstance(item, dict) else None
+                if isinstance(attachment, dict) and isinstance(attachment.get("title"), str):
+                    titles.append(attachment["title"][:160])
+            normalized = {
+                "type": cls._fhir_display(resource.get("type")) or "Document reference",
+                "text": resource.get("description") or "; ".join(titles),
+                "status": resource.get("status"),
+                "content_types": [item.get("attachment", {}).get("contentType", "")
+                                  for item in content[:3] if isinstance(item, dict)
+                                  and isinstance(item.get("attachment"), dict)],
+            }
+            record_type = "note"
+
+        effective = cls._fhir_effective(resource, resource_type)
+        warnings = [] if effective else ["missing_effective_time"]
+        evidence_id = f"Synthea:{resource_type}/{resource_id}"
+        return {
+            "evidence_id": evidence_id,
+            "patient_id": patient_id,
+            "record_type": record_type,
+            "effective": {"value": effective, "kind": "date" if effective and len(effective) == 10 else "datetime"},
+            "ingested_at": None,
+            "supersedes_evidence_id": None,
+            "normalized": normalized,
+            "warnings": warnings,
+            "source": source,
+            "payload_hash": source["payload_hash"],
+            "payload": {"resource_type": resource_type, "resource_id": resource_id},
+        }
+
+    def _mongo_records(self, patient_id: str, context: ExecutionContext,
+                       resource_limits: Mapping[str, int],
+                       resource_categories: Mapping[str, str] | None = None):
+        async def read(backend):
+            rows = []
+            warnings = []
+            truncated_types = []
+            for resource_type, limit in resource_limits.items():
+                result = await backend.search(
+                    resource_type,
+                    fhir_patient_id=patient_id,
+                    authorized_fhir_patient_ids=tuple(context.authorized_patient_ids),
+                    limit=limit,
+                    category=(resource_categories or {}).get(resource_type),
+                )
+                if result.status not in {"ok", "empty", "truncated"}:
+                    raise HealthRAGError(
+                        result.error_code or "mongo_query_failed",
+                        result.message or "Mongo could not read the requested synthetic chart records.",
+                    )
+                rows.extend(self._mongo_record_row(record, patient_id) for record in result.resources)
+                if result.truncated or result.incomplete:
+                    truncated_types.append(resource_type)
+            rows.sort(key=lambda row: (
+                row["effective"]["value"] or "", row["record_type"], row["evidence_id"]
+            ))
+            if truncated_types:
+                warnings.append(
+                    "Results reached the bounded Mongo read limit for: " + ", ".join(truncated_types) + "."
+                )
+            return rows, warnings, truncated_types
+
+        return self._run_mongo(read)
+
+    @staticmethod
+    def _validate_mongo_dates(start_date: str | None, end_date: str | None):
+        for value in (start_date, end_date):
+            if value is not None:
+                try:
+                    date.fromisoformat(value)
+                except (TypeError, ValueError) as exc:
+                    raise HealthRAGError("invalid_date", "Date filters must use YYYY-MM-DD.") from exc
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    raise HealthRAGError("invalid_date", "Date filters must use YYYY-MM-DD.")
+        if start_date and end_date and start_date > end_date:
+            raise HealthRAGError("invalid_date_range", "start_date must be on or before end_date.")
+
+    def _mongo_query_patient_records(self, arguments: dict[str, Any], context: ExecutionContext):
+        patient_id = arguments["patient_id"]
+        query_name = arguments.get("query_name", "timeline")
+        lab_test = arguments.get("lab_test")
+        start_date, end_date = arguments.get("start_date"), arguments.get("end_date")
+        self._validate_mongo_dates(start_date, end_date)
+        if lab_test and query_name != "labs":
+            raise HealthRAGError("invalid_argument", "lab_test is only valid for query_name='labs'.")
+        if query_name == "timeline":
+            limits = {
+                "Patient": 1, "Observation": 8, "Encounter": 8, "Condition": 8,
+                "MedicationRequest": 8, "AllergyIntolerance": 8, "DocumentReference": 5,
+            }
+        else:
+            resource_type = {
+                "patients": "Patient", "labs": "Observation", "vitals": "Observation",
+                "encounters": "Encounter", "conditions": "Condition", "medications": "MedicationRequest",
+                "allergies": "AllergyIntolerance", "notes": "DocumentReference",
+            }.get(query_name)
+            if resource_type is None:
+                raise HealthRAGError("invalid_query_name", "Unknown patient record category.")
+            limits = {resource_type: 1 if query_name == "patients" else 100 if query_name in {"labs", "vitals"} else 50}
+        categories = (
+            {"Observation": "laboratory"} if query_name == "labs"
+            else {"Observation": "vital-signs"} if query_name == "vitals"
+            else None
+        )
+        rows, warnings, truncated_types = self._mongo_records(
+            patient_id, context, limits, categories
+        )
+        if query_name == "labs":
+            rows = [row for row in rows if row["record_type"] == "lab"]
+            if lab_test:
+                rows = [row for row in rows if row["normalized"].get("test", "").casefold() == lab_test.strip().casefold()]
+        elif query_name == "vitals":
+            rows = [row for row in rows if row["record_type"] == "vital"]
+        elif query_name == "patients":
+            rows = [row for row in rows if row["record_type"] == "patient"]
+        elif query_name != "timeline":
+            expected_type = {
+                "encounters": "encounter", "conditions": "condition", "medications": "medication",
+                "allergies": "allergy", "notes": "note",
+            }[query_name]
+            rows = [row for row in rows if row["record_type"] == expected_type]
+        if start_date or end_date:
+            rows = [row for row in rows if row["effective"]["value"] and
+                    (not start_date or row["effective"]["value"][:10] >= start_date) and
+                    (not end_date or row["effective"]["value"][:10] <= end_date)]
+        return {
+            "ok": True,
+            "patient_id": patient_id,
+            "query_name": query_name,
+            "date_range_semantics": "inclusive UTC calendar dates; filters are applied to the bounded Mongo result set",
+            "records": rows,
+            "truncated": bool(truncated_types),
+            "warnings": warnings,
+        }
+
+    def _mongo_patient_timeline(self, patient_id: str, context: ExecutionContext,
+                                start_date=None, end_date=None, record_type=None):
+        self._validate_mongo_dates(start_date, end_date)
+        type_limits = {
+            "patient": {"Patient": 1},
+            "lab": {"Observation": 50},
+            "vital": {"Observation": 50},
+            "encounter": {"Encounter": 50},
+            "condition": {"Condition": 50},
+            "medication": {"MedicationRequest": 50},
+            "allergy": {"AllergyIntolerance": 50},
+            "note": {"DocumentReference": 50},
+            None: {
+                "Patient": 1, "Observation": 50, "Encounter": 50, "Condition": 50,
+                "MedicationRequest": 50, "AllergyIntolerance": 50, "DocumentReference": 50,
+            },
+        }
+        if record_type not in type_limits:
+            allowed = ", ".join(key for key in type_limits if key is not None)
+            raise HealthRAGError("invalid_record_type", f"record_type must be one of: {allowed}.")
+        categories = (
+            {"Observation": "laboratory"} if record_type == "lab"
+            else {"Observation": "vital-signs"} if record_type == "vital"
+            else None
+        )
+        rows, warnings, truncated_types = self._mongo_records(
+            patient_id, context, type_limits[record_type], categories
+        )
+        if record_type == "lab":
+            rows = [row for row in rows if row["record_type"] == "lab"]
+        elif record_type == "vital":
+            rows = [row for row in rows if row["record_type"] == "vital"]
+        elif record_type:
+            rows = [row for row in rows if row["record_type"] == record_type]
+        if start_date or end_date:
+            rows = [row for row in rows if row["effective"]["value"] and
+                    (not start_date or row["effective"]["value"][:10] >= start_date) and
+                    (not end_date or row["effective"]["value"][:10] <= end_date)]
+        if truncated_types:
+            warning = "Mongo returned a bounded subset; additional records may be available for: " + ", ".join(truncated_types) + "."
+            for row in rows:
+                row["warnings"] = [*row["warnings"], warning]
+        return rows
+
     def _find_tool(self, identifier: str) -> ToolDefinition:
         if identifier in self._tools:
             return self._tools[identifier]
@@ -361,17 +914,34 @@ class HealthRAGService:
         raise HealthRAGError("tool_not_found", f"Unknown tool: {identifier}.")
 
     def call_tool(self, identifier: str, arguments: dict[str, Any], context: ExecutionContext):
-        self._require_database_ready()
+        if self.data_backend == "sqlite":
+            self._require_database_ready()
         tool = self._find_tool(identifier)
         if tool.permission not in context.permissions:
             raise HealthRAGError("permission_denied", "This context cannot use the requested tool.")
+        if self.data_backend == "mongo" and tool.name not in {
+            "query_patient_records", "get_patient_timeline",
+        }:
+            raise HealthRAGError(
+                "unsupported_backend",
+                "This workflow is not available with the Mongo data backend.",
+            )
         args = self._validate_arguments(tool, arguments)
         if "patient_id" in args:
             self._check_patient_scope(context, args)
         elif tool.name not in {"summarize_cohort", "replay_demo_fixtures"}:
             raise HealthRAGError("invalid_patient_id", "An explicit patient_id is required.")
         try:
-            result = tool.handler(context, args)
+            if self.data_backend == "mongo" and tool.name == "query_patient_records":
+                result = self._mongo_query_patient_records(args, context)
+            elif self.data_backend == "mongo" and tool.name == "get_patient_timeline":
+                timeline = self._mongo_query_patient_records({
+                    "patient_id": args["patient_id"], "query_name": "timeline",
+                    "start_date": args.get("start_date"), "end_date": args.get("end_date"),
+                }, context)
+                result = {**timeline, "records": timeline["records"]}
+            else:
+                result = tool.handler(context, args)
             if tool.name in {"query_patient_records", "get_patient_timeline"} and isinstance(result, dict):
                 result = {**result, "records": self._compact_rows(result.get("records", []))}
             elif tool.name == "search_notes" and isinstance(result, dict):
@@ -388,6 +958,10 @@ class HealthRAGService:
         terms = query.lower().split()
         tools = []
         for tool in self._tools.values():
+            if self.data_backend == "mongo" and tool.name not in {
+                "query_patient_records", "get_patient_timeline",
+            }:
+                continue
             if context is not None and tool.permission not in context.permissions:
                 continue
             searchable = f"{tool.tool_id} {tool.description} {' '.join(tool.tags)}".lower()
@@ -397,6 +971,13 @@ class HealthRAGService:
 
     def describe_tool(self, identifier: str, context: ExecutionContext | None = None):
         tool = self._find_tool(identifier)
+        if self.data_backend == "mongo" and tool.name not in {
+            "query_patient_records", "get_patient_timeline",
+        }:
+            raise HealthRAGError(
+                "unsupported_backend",
+                "This workflow is not available with the Mongo data backend.",
+            )
         if context is not None and tool.permission not in context.permissions:
             raise HealthRAGError("permission_denied", "This context cannot inspect the requested tool.")
         return tool.metadata(include_schema=True)
@@ -564,6 +1145,16 @@ class HealthRAGService:
 
     def list_patients(self):
         """List synthetic demo identities for the local user interface."""
+        if self.data_backend == "mongo":
+            try:
+                return self._run_mongo(lambda backend: backend.list_patients())
+            except HealthRAGError:
+                raise
+            except Exception as exc:
+                raise HealthRAGError(
+                    "mongo_patient_list_failed",
+                    "The verified Mongo patient list could not be read.",
+                ) from exc
         self._require_database_ready()
         with closing(sqlite3.connect(self.database_path)) as conn:
             conn.row_factory = sqlite3.Row
@@ -573,10 +1164,14 @@ class HealthRAGService:
 
     def patient_timeline(self, patient_id: str, context: ExecutionContext,
                          start_date=None, end_date=None, record_type=None):
-        self._require_database_ready()
         self._check_patient_scope(context, {"patient_id": patient_id})
         if "records:read" not in context.permissions:
             raise HealthRAGError("permission_denied", "This context cannot read patient records.")
+        if self.data_backend == "mongo":
+            return self._mongo_patient_timeline(
+                patient_id, context, start_date, end_date, record_type
+            )
+        self._require_database_ready()
         try:
             return get_patient_timeline(self.database_path, patient_id, start_date, end_date, record_type)
         except WorkflowError as exc:
