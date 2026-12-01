@@ -27,16 +27,18 @@ except ImportError:  # pragma: no cover - supports running mcp_server.py directl
 LOGGER = logging.getLogger(__name__)
 MCP_BASE_SCOPE = "healthrag:mcp"
 SERVICE_PERMISSIONS = frozenset({
-    "records:read", "quality:read", "triage:prepare", "reports:write",
+    "records:read", "quality:read", "triage:prepare", "reports:write", "cohort:read",
 })
 TOOL_PERMISSIONS = {
     "healthrag.query_patient_records": "records:read",
     "healthrag.search_notes": "records:read",
+    "healthrag.analyze_patient_trends": "records:read",
     "healthrag.get_patient_timeline": "records:read",
     "healthrag.get_source_version_history": "records:read",
     "healthrag.check_data_quality": "quality:read",
     "healthrag.prepare_triage_packet": "triage:prepare",
     "healthrag.generate_report_draft": "reports:write",
+    "healthrag.summarize_cohort": "cohort:read",
 }
 
 

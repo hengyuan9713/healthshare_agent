@@ -1,171 +1,78 @@
-import json
-import os
+"""Patient timeline, report review, and data pipeline views."""
+from __future__ import annotations
 
 import streamlit as st
-try:
-    from .healthrag import report_request_type, run_agent
-    from .agent_adapter import ServiceAgentTools, safe_provider_error_message
-    from .service import HealthRAGError, HealthRAGService, default_database_path
-except ImportError:
-    from healthrag import report_request_type, run_agent
-    from agent_adapter import ServiceAgentTools, safe_provider_error_message
-    from service import HealthRAGError, HealthRAGService, default_database_path
 
+if __package__:
+    from .service import HealthRAGError
+else:  # pragma: no cover - supports direct Streamlit script execution
+    from service import HealthRAGError
 
-st.set_page_config(page_title="HealthShare-inspired RAG lab", page_icon="🩺", layout="wide")
-DB = default_database_path()
-
-
-@st.cache_resource
-def application_service():
-    service = HealthRAGService(DB)
-    service.initialize_demo_data()
-    # Load the replayable EHR-like synthetic chart on the first app startup.
-    # The fixture ingest is idempotent and remains available in Data pipeline.
-    service.ingest_demo_fixtures(service.demo_context("streamlit"))
-    return service
-
-
-service = application_service()
-st.title("Clinical records assistant")
-st.caption("Synthetic data only • Educational prototype • Not medical advice")
-patients = service.list_patients()
-labels = {p["patient_id"]: p["name"] for p in patients}
-
-
-def _activate_session_key(active_state_key, input_state_key):
-    key_value = st.session_state.get(input_state_key, "").strip()
-    if key_value:
-        st.session_state[active_state_key] = key_value
-    else:
-        st.session_state.pop(active_state_key, None)
-
-
-def _clear_session_key(active_state_key, input_state_key):
-    st.session_state.pop(active_state_key, None)
-    st.session_state[input_state_key] = ""
-
-
-runtime_api_key = None
-with st.sidebar:
-    st.header("Settings")
-    patient = st.selectbox("Demo patient", list(labels), format_func=lambda p: f"{p} — {labels[p]}")
-    section = st.radio("Workspace", ["Assistant", "Patient timeline", "Reports & review", "Data pipeline"])
-    mode = st.radio("Chat engine", ["offline", "openai", "gemini"],
-                    format_func=lambda m: {
-                        "offline": "Offline (rules + retrieval)",
-                        "openai": "OpenAI (tool-calling agent)",
-                        "gemini": "Gemini (tool-calling agent)",
-                    }[m])
-    st.caption("Enter the selected provider's API key here or configure it in the environment. API requests send synthetic evidence to that provider.")
-    key_env_name = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}.get(mode)
-    if key_env_name:
-        active_state_key = f"active_api_key_{mode}"
-        input_state_key = f"api_key_input_{mode}"
-        with st.expander(f"{mode.title()} API key", expanded=True):
-            st.text_input(
-                f"{mode.title()} API key",
-                type="password",
-                key=input_state_key,
-                placeholder="Paste API key",
-                help="Enter the key, then click Use key. It stays in this browser session's memory and is not written to disk.",
-            )
-            st.button(
-                "Use key for this session",
-                key=f"activate_{mode}_api_key",
-                on_click=_activate_session_key,
-                args=(active_state_key, input_state_key),
-            )
-            st.button(
-                "Clear session key",
-                key=f"clear_{mode}_api_key",
-                on_click=_clear_session_key,
-                args=(active_state_key, input_state_key),
-            )
-            runtime_api_key = st.session_state.get(active_state_key)
-            if runtime_api_key:
-                st.caption("Session key active. The key value is hidden.")
-            elif os.getenv(key_env_name):
-                st.caption(f"Using {key_env_name} from the environment.")
-            else:
-                st.caption(f"Enter a key and click Use key, or set {key_env_name} before starting the app.")
-        runtime_api_key = st.session_state.get(active_state_key)
-    if st.button("Clear conversation"):
-        st.session_state.pop("messages", None)
-    st.markdown("**Try asking**\n- Latest creatinine result?\n- What medications are listed?\n- What allergies are recorded?\n- Summarize the visits, diagnoses, and vitals.")
-
-
-scope = (patient, mode)
-if st.session_state.get("scope") != scope:
-    st.session_state["messages"] = []
-    st.session_state["scope"] = scope
-messages = st.session_state.setdefault("messages", [])
-
-
-def render_result(result):
-    st.markdown(result["answer"])
-    with st.expander("Retrieved evidence and tool calls"):
-        st.json(result["trace"])
-
+def _display_value(value):
+    if value is None or value == "":
+        return "—"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, list):
+        return ", ".join(_display_value(item) for item in value if item not in (None, "")) or "—"
+    if isinstance(value, dict):
+        return "; ".join(
+            f"{key.replace('_', ' ').capitalize()}: {_display_value(item)}"
+            for key, item in value.items() if item not in (None, "", [], {})
+        ) or "—"
+    return str(value)
 
 def render_chart_table(title, columns, rows):
     st.markdown(f"**{title}**")
     if not rows:
         st.caption("No records in this category.")
         return
-    widths = [max(1, len(str(label)) // 8 + 1) for label, _ in columns]
-    header = st.columns(widths)
-    for cell, (label, _) in zip(header, columns):
-        cell.markdown(f"**{label}**")
+    display_rows = []
     for row in rows:
-        cells = st.columns(widths)
-        for cell, (_, field) in zip(cells, columns):
-            value = row.get(field)
-            if isinstance(value, list):
-                value = ", ".join(str(item) for item in value if item not in (None, ""))
-            if isinstance(value, dict):
-                value = json.dumps(value, ensure_ascii=False, sort_keys=True)
-            cell.write("—" if value in (None, "") else str(value))
+        display_rows.append({label: _display_value(row.get(field)) for label, field in columns})
+    st.dataframe(display_rows, width="stretch", hide_index=True)
 
+def render_detail_table(values):
+    rows = [
+        {"Field": label.replace("_", " ").capitalize(), "Value": _display_value(value)}
+        for label, value in values.items()
+        if value not in (None, "", [], {})
+    ]
+    if rows:
+        st.dataframe(rows, width="stretch", hide_index=True)
 
-if section == "Assistant":
-    for message in messages:
-        with st.chat_message(message["role"]):
-            if message["role"] == "assistant":
-                render_result(message["result"])
-            else:
-                st.write(message["text"])
+def render_ingestion_summary(result):
+    labels = {"fhir": "FHIR R4", "hl7": "HL7 v2 ORU"}
+    summary_rows = []
+    record_rows = []
+    for source, summary in result.items():
+        if source not in labels or not isinstance(summary, dict):
+            continue
+        summary_rows.append({
+            "Feed": labels[source],
+            "Accepted": summary.get("accepted", 0),
+            "Replayed": summary.get("replayed", 0),
+            "Conflicts": summary.get("conflicts", 0),
+            "Quarantined": summary.get("quarantined", 0),
+            "Ignored": summary.get("ignored", 0),
+        })
+        for record in summary.get("records", []):
+            record_rows.append({
+                "Feed": labels[source],
+                "Outcome": str(record.get("status", "unknown")).replace("_", " ").title(),
+                "Patient": record.get("patient_id") or "—",
+                "Evidence ID": record.get("evidence_id") or record.get("quarantine_id") or "—",
+                "Reason": record.get("reason") or "—",
+            })
+    if summary_rows:
+        st.dataframe(summary_rows, width="stretch", hide_index=True)
+    if record_rows:
+        with st.expander("Record-level pipeline details"):
+            st.dataframe(record_rows, width="stretch", hide_index=True)
 
-    if question := st.chat_input("Ask about the selected synthetic patient"):
-        messages.append({"role": "user", "text": question})
-        with st.chat_message("user"):
-            st.write(question)
-        with st.chat_message("assistant"):
-            agent_tools = ServiceAgentTools(service, patient, "streamlit-agent")
-            if report_request_type(question):
-                result = run_agent(question, agent_tools, mode="offline")
-            elif mode == "openai" and not (runtime_api_key or os.getenv("OPENAI_API_KEY")):
-                result = {"answer": "Enter an OpenAI API key in the sidebar, set OPENAI_API_KEY, or choose offline mode.", "trace": []}
-            elif mode == "gemini" and not (runtime_api_key or os.getenv("GEMINI_API_KEY")):
-                result = {"answer": "Enter a Gemini API key in the sidebar, set GEMINI_API_KEY, or choose offline mode.", "trace": []}
-            else:
-                try:
-                    with st.spinner("Retrieving records..."):
-                        result = run_agent(
-                            question,
-                            agent_tools,
-                            mode="offline" if mode == "offline" else "llm",
-                            provider=None if mode == "offline" else mode,
-                            api_key=runtime_api_key or None,
-                        )
-                except Exception as exc:
-                    result = {"answer": safe_provider_error_message(mode, exc), "trace": []}
-            render_result(result)
-            messages.append({"role": "assistant", "result": result})
-
-elif section == "Patient timeline":
+def render_patient_timeline(service, patient):
     st.subheader(f"Patient timeline — {patient}")
-    st.caption("EHR-style synthetic chart assembled from multiple visits and feeds. Every row keeps its source evidence ID, original payload, effective time, and ingestion provenance.")
+    st.caption("Longitudinal chart assembled from synthetic visits and feeds. Source IDs and provenance stay attached to each record.")
     try:
         context = service.demo_context("streamlit", patient)
         records = service.patient_timeline(patient, context)
@@ -179,7 +86,6 @@ elif section == "Patient timeline":
         if profiles:
             profile = profiles[-1]
             values = profile["normalized"]
-            st.markdown("### Patient demographics")
             render_chart_table("Patient profile", [("Field", "field"), ("Value", "value"), ("Source evidence", "evidence_id")], [
                 {"field": "Patient ID", "value": patient, "evidence_id": profile["evidence_id"]},
                 {"field": "Name", "value": values.get("name"), "evidence_id": profile["evidence_id"]},
@@ -200,7 +106,6 @@ elif section == "Patient timeline":
                 "location": norm.get("locations") or norm.get("service_provider"),
                 "evidence_id": row["evidence_id"],
             })
-        st.markdown(f"### Visits ({len(encounter_rows)})")
         render_chart_table("Encounter history", [
             ("Date", "date"), ("Status", "status"), ("Class", "class"),
             ("Visit type", "visit_type"), ("Reason", "reason"), ("Location", "location"),
@@ -223,7 +128,6 @@ elif section == "Patient timeline":
                     "interpretation": norm.get("interpretation"), "status": norm.get("status"),
                     "encounter_id": norm.get("encounter_id"), "evidence_id": row["evidence_id"],
                 })
-        st.markdown(f"### Vitals and laboratory results ({len(clinical_rows)})")
         render_chart_table("Observation results", [
             ("Date", "date"), ("Kind", "category"), ("Test", "test"), ("Value", "value"),
             ("Unit", "unit"), ("Reference range", "reference_range"),
@@ -239,7 +143,6 @@ elif section == "Patient timeline":
             "category": row["normalized"].get("category"),
             "encounter_id": row["normalized"].get("encounter_id"), "evidence_id": row["evidence_id"],
         } for row in grouped.get("condition", [])]
-        st.markdown("### Problem list")
         render_chart_table("Conditions", [
             ("Onset", "onset"), ("Diagnosis / problem", "problem"), ("Clinical status", "clinical_status"),
             ("Verification", "verification"), ("Category", "category"),
@@ -253,7 +156,6 @@ elif section == "Patient timeline":
             "requester": row["normalized"].get("requester"), "encounter_id": row["normalized"].get("encounter_id"),
             "evidence_id": row["evidence_id"],
         } for row in grouped.get("medication", [])]
-        st.markdown("### Medication list")
         render_chart_table("Medication requests", [
             ("Date", "date"), ("Medication", "medication"), ("Status", "status"),
             ("Intent", "intent"), ("Dosage instructions", "dosage"), ("Requester", "requester"),
@@ -267,7 +169,6 @@ elif section == "Patient timeline":
             "criticality": row["normalized"].get("criticality"), "category": row["normalized"].get("category"),
             "reaction": row["normalized"].get("reactions"), "evidence_id": row["evidence_id"],
         } for row in grouped.get("allergy", [])]
-        st.markdown("### Allergies")
         render_chart_table("Allergy list", [
             ("Recorded", "recorded"), ("Substance", "allergen"), ("Clinical status", "status"),
             ("Verification", "verification"), ("Criticality", "criticality"),
@@ -277,7 +178,6 @@ elif section == "Patient timeline":
         note_rows = [{"date": row["effective"]["value"], "type": row["normalized"].get("type"),
                       "text": row["normalized"].get("text"), "evidence_id": row["evidence_id"]}
                      for row in grouped.get("note", [])]
-        st.markdown("### Clinical notes")
         render_chart_table("Notes", [("Date", "date"), ("Note type", "type"),
                                       ("Text", "text"), ("Source evidence", "evidence_id")], note_rows)
 
@@ -294,8 +194,20 @@ elif section == "Patient timeline":
             else:
                 label = norm.get("display") or norm.get("medication") or norm.get("allergen") or norm.get("name") or norm.get("reason") or record["record_type"]
             with st.expander(f"{effective} · {record['record_type']} · {label[:100]} · {record['evidence_id']}"):
-                st.json({key: record[key] for key in ("evidence_id", "patient_id", "record_type", "source", "effective", "ingested_at", "supersedes_evidence_id", "normalized", "warnings", "payload")})
-                st.write("Accepted source-version history, oldest first")
+                st.markdown("**Record and source details**")
+                render_detail_table({
+                    "evidence_id": record["evidence_id"],
+                    "patient_id": record["patient_id"],
+                    "record_type": record["record_type"],
+                    "source_system": record["source"].get("source_system"),
+                    "source_version": record["source"].get("source_version"),
+                    "source_record_id": record["source"].get("source_record_id"),
+                    "effective": record["effective"],
+                    "ingested_at": record["ingested_at"],
+                    "warnings": record["warnings"],
+                })
+                st.markdown("**Normalized clinical fields**")
+                render_detail_table(record["normalized"])
                 if record["supersedes_evidence_id"]:
                     history = service.source_version_history(patient, record["evidence_id"], context)
                 else:
@@ -308,15 +220,33 @@ elif section == "Patient timeline":
                                 "payload": record["payload"],
                                 "normalized": record["normalized"],
                                 "warnings": record["warnings"]}]
-                st.json(history)
+                st.markdown("**Accepted source-version history**")
+                history_rows = [{
+                    "Version": item.get("source_version", "—"),
+                    "Evidence ID": item.get("evidence_id", "—"),
+                    "Effective": (item.get("effective") or {}).get("value", "—"),
+                    "Received": item.get("ingested_at", "—"),
+                    "Previous version": item.get("supersedes_evidence_id") or "—",
+                } for item in history]
+                st.dataframe(history_rows, width="stretch", hide_index=True)
+                for item in history:
+                    version_label = item.get("source_version", "current")
+                    with st.expander(f"Original source payload · version {version_label}"):
+                        st.json(item.get("payload", {}))
     except HealthRAGError as exc:
         st.error(f"{exc.code}: {exc.message}")
 
-elif section == "Reports & review":
-    st.subheader("Professional report draft")
-    st.caption("Backend-derived claims • versioned citations • citation resolution is separate from claim support")
-    report_type = st.selectbox("Report type", ["longitudinal_summary", "encounter_summary", "lab_summary"])
-    if st.button("Generate report draft", type="primary"):
+def render_reports_review(service, patient):
+    st.subheader("Report drafts")
+    st.caption("Structured summary with source-linked claims. Review annotations are demo-only.")
+    report_types = {
+        "Longitudinal summary": "longitudinal_summary",
+        "Encounter summary": "encounter_summary",
+        "Lab summary": "lab_summary",
+    }
+    report_type_label = st.selectbox("Report type", list(report_types))
+    report_type = report_types[report_type_label]
+    if st.button("Generate draft", type="primary"):
         try:
             report = service.generate_report(patient, report_type, service.demo_context("streamlit", patient))
             st.session_state["selected_report_id"] = report["report_id"]
@@ -330,14 +260,14 @@ elif section == "Reports & review":
         drafts_by_id = {draft["report_id"]: draft for draft in drafts}
         selected_report_id = st.selectbox(
             "Saved drafts", list(drafts_by_id), index=selected_default,
-            format_func=lambda report_id: f"{drafts_by_id[report_id]['report_type']} · v{drafts_by_id[report_id]['draft_version']} · {drafts_by_id[report_id]['generated_at']} · {drafts_by_id[report_id]['status']}",
+            format_func=lambda report_id: f"{drafts_by_id[report_id]['report_type'].replace('_', ' ').title()} · v{drafts_by_id[report_id]['draft_version']} · {drafts_by_id[report_id]['status']}",
         )
         selected = drafts_by_id[selected_report_id]
         st.session_state["selected_report_id"] = selected_report_id
         st.download_button("Download draft as Markdown", selected["body_markdown"],
                            file_name=f"{selected['report_id']}.md", mime="text/markdown")
         st.markdown(selected["body_markdown"])
-        st.write("Claim review states")
+        st.markdown("### Claim review status")
         st.dataframe([{"claim_id": c["claim_id"], "claim": c["text"],
                        "source_ids": ", ".join(c["source_ids"]),
                        "reference_status": c["reference_status"],
@@ -366,15 +296,28 @@ elif section == "Reports & review":
                 for source_id in claim["source_ids"]:
                     source = timeline_by_id.get(source_id)
                     if source:
-                        st.json({"citation_id": source_id,
-                                 "source": source["source"],
-                                 "effective": source["effective"],
-                                 "ingested_at": source["ingested_at"],
-                                 "source_payload": source["payload"]})
+                        st.markdown(f"**{source_id}** · {source['record_type']}")
+                        render_detail_table({
+                            "source_system": source["source"].get("source_system"),
+                            "source_record_id": source["source"].get("source_record_id"),
+                            "source_version": source["source"].get("source_version"),
+                            "effective": source["effective"],
+                            "ingested_at": source["ingested_at"],
+                        })
+                        with st.expander("Original source payload"):
+                            st.json(source["payload"])
                     else:
                         st.error(f"Source {source_id} is not in this patient's current timeline.")
         with st.expander("Evidence snapshot and report metadata"):
-            st.json({key: selected[key] for key in ("report_id", "patient_id", "report_type", "draft_version", "generated_at", "evidence_version", "index_version", "evidence_snapshot", "limitations")})
+            render_detail_table({key: selected.get(key) for key in (
+                "report_id", "patient_id", "report_type", "draft_version",
+                "generated_at", "evidence_version", "index_version",
+            )})
+            snapshot = selected.get("evidence_snapshot") or {}
+            if isinstance(snapshot, dict):
+                render_detail_table(snapshot)
+            if selected.get("limitations"):
+                st.info(_display_value(selected["limitations"]))
 
     st.divider()
     st.subheader("Simulated review packet")
@@ -392,30 +335,34 @@ elif section == "Reports & review":
     if (triage_result and triage_result.get("patient_id") == patient
             and triage_result.get("encounter_id") == encounter_id
             and triage_result.get("protocol_id") == protocol_id):
-        st.info(f"Status: {triage_result['status']} · human_review_required: {triage_result['human_review_required']}")
-        st.json(triage_result)
+        triage_status = triage_result.get("status", "not_assessed").replace("_", " ").title()
+        st.info(f"{triage_status} · Human review required: {'Yes' if triage_result.get('human_review_required') else 'No'}")
+        render_detail_table({key: value for key, value in triage_result.items()
+                             if key not in {"status", "human_review_required", "patient_id"}})
     st.caption("The fixture contains no clinical severity score. Unknown protocols return not_assessed and require human review; no model generates or changes a result.")
 
-elif section == "Data pipeline":
-    st.subheader("Synthetic interoperability pipeline")
-    st.write("Replay FHIR R4 Bundle and HL7 v2 ORU fixtures. Exact replays are no-ops; changed payloads at an existing source version are quarantined as conflicts.")
-    if st.button("Ingest / replay synthetic FHIR + HL7 fixtures", type="primary"):
+def render_data_pipeline(service, patient):
+    st.subheader("Data pipeline")
+    st.caption("Replay the synthetic FHIR and HL7 feeds. Exact replays are safe; conflicting source versions are quarantined.")
+    if st.button("Replay synthetic feeds", type="primary"):
         try:
             st.session_state["ingestion_result"] = service.ingest_demo_fixtures(service.demo_context("streamlit"))
         except (HealthRAGError, OSError, ValueError) as exc:
             message = exc.message if isinstance(exc, HealthRAGError) else str(exc)
             st.error(message)
     if st.session_state.get("ingestion_result"):
-        st.write("Most recent pipeline call")
-        st.json(st.session_state["ingestion_result"])
+        st.markdown("### Latest replay")
+        render_ingestion_summary(st.session_state["ingestion_result"])
     quality = service.data_quality(patient, service.demo_context("streamlit", patient))
-    st.subheader("Data quality and provenance")
-    st.metric("Accepted source versions", quality["accepted_source_versions"])
-    st.metric("Version conflicts (database-wide)", quality["source_version_conflicts"])
-    st.metric("Quarantined input (database-wide)", quality["quarantined_records"])
-    st.write("Current note index version:", quality["current_note_index_version"])
-    st.write("Warnings", quality["warnings"] or ["No quality warnings recorded."])
-    st.caption("The source-version archive is immutable. The existing RAG tables expose only the latest accepted version for each ingested source record.")
-
-
-st.caption("Each chat question is processed independently; visible chat history is display-only. Patient selection is demo scope, not authentication.")
+    st.markdown("### Data quality and provenance")
+    quality_columns = st.columns(3)
+    quality_columns[0].metric("Versions · demo DB", quality["accepted_source_versions"])
+    quality_columns[1].metric("Conflicts · demo DB", quality["source_version_conflicts"])
+    quality_columns[2].metric("Quarantined · demo DB", quality["quarantined_records"])
+    st.caption("Quality counts cover the synthetic demo database; records in the timeline are patient scoped.")
+    st.caption(f"Note index version: {quality['current_note_index_version'] or 'Not built'}")
+    if quality["warnings"]:
+        st.warning("\n".join(quality["warnings"]))
+    else:
+        st.success("No quality warnings recorded.")
+    st.caption("Source versions are retained; the patient timeline shows the latest accepted version for each source record.")

@@ -16,7 +16,7 @@ from collections.abc import Mapping
 
 import yaml
 
-try:
+if __package__:
     from .workflows import (
         WorkflowError,
         check_data_quality,
@@ -27,12 +27,14 @@ try:
         get_source_version_history,
         ingest_demo_fixtures,
         list_report_drafts,
+        analyze_patient_trend,
         prepare_triage_packet,
         query_patient_records,
         search_patient_notes,
         set_claim_review_status,
+        summarize_cohort,
     )
-except ImportError:  # pragma: no cover - supports running from this package directory
+else:  # pragma: no cover - supports direct execution from this package directory
     from workflows import (
         WorkflowError,
         check_data_quality,
@@ -43,10 +45,12 @@ except ImportError:  # pragma: no cover - supports running from this package dir
         get_source_version_history,
         ingest_demo_fixtures,
         list_report_drafts,
+        analyze_patient_trend,
         prepare_triage_packet,
         query_patient_records,
         search_patient_notes,
         set_claim_review_status,
+        summarize_cohort,
     )
 
 
@@ -77,7 +81,7 @@ class ExecutionContext:
             authorized_patient_ids=frozenset(patient_ids),
             permissions=frozenset({
                 "records:read", "quality:read", "triage:prepare", "reports:read",
-                "reports:write", "data:ingest",
+                "reports:write", "data:ingest", "cohort:read",
             }),
             interface=interface,
             request_id=uuid.uuid4().hex,
@@ -129,7 +133,7 @@ def default_database_path() -> Path:
     configured = os.getenv("HEALTHSHARE_DB")
     if configured:
         return Path(configured).expanduser()
-    checkout_db = Path(__file__).parent / "data" / "demo.sqlite"
+    checkout_db = Path(__file__).resolve().parents[2] / "data" / "demo.sqlite"
     if checkout_db.exists():
         return checkout_db
     return Path.home() / ".healthrag" / "demo.sqlite"
@@ -228,6 +232,29 @@ class HealthRAGService:
         }, ["patient_id", "query"], "records:read", True,
             lambda ctx, args: search_patient_notes(self.database_path, **args),
             tags=("notes", "narrative", "search", "clinical context"))
+        add("analyze_patient_trends", "Return chronological numeric lab or vital measurements with source IDs and arithmetic deltas; it does not infer clinical significance.", {
+            "patient_id": patient,
+            "measure": {"type": "string", "minLength": 1, "maxLength": 80},
+            "start_date": date, "end_date": date,
+        }, ["patient_id", "measure"], "records:read", True,
+            lambda ctx, args: analyze_patient_trend(self.database_path, **args),
+            tags=("trend", "time series", "laboratory", "vitals", "change", "analytics"))
+        add("summarize_cohort", "Return aggregate counts and unit-separated numeric summaries over only this caller's authorized patient cohort; never returns patient-level rows.", {
+            "query_name": {"type": "string", "enum": [
+                "timeline", "patients", "labs", "vitals", "encounters", "conditions",
+                "medications", "allergies", "notes",
+            ]},
+            "term": {"type": ["string", "null"], "maxLength": 80},
+            "start_date": date, "end_date": date,
+        }, ["query_name"], "cohort:read", True,
+            lambda ctx, args: summarize_cohort(
+                self.database_path, ctx.authorized_patient_ids, **args
+            ),
+            tags=("cohort", "population", "aggregate", "analytics", "measures", "trends"))
+        add("replay_demo_fixtures", "Replay the bundled synthetic FHIR R4 and HL7 v2 ORU fixtures. Exact replays are idempotent; conflicting versions are quarantined.", {}, [],
+            "data:ingest", False,
+            lambda ctx, args: ingest_demo_fixtures(self.database_path),
+            tags=("pipeline", "ingestion", "FHIR", "HL7", "replay", "interoperability"))
         add("check_data_quality", "Summarize provenance and data-quality state for one patient.", {
             "patient_id": patient,
         }, ["patient_id"], "quality:read", True,
@@ -339,7 +366,10 @@ class HealthRAGService:
         if tool.permission not in context.permissions:
             raise HealthRAGError("permission_denied", "This context cannot use the requested tool.")
         args = self._validate_arguments(tool, arguments)
-        self._check_patient_scope(context, args)
+        if "patient_id" in args:
+            self._check_patient_scope(context, args)
+        elif tool.name not in {"summarize_cohort", "replay_demo_fixtures"}:
+            raise HealthRAGError("invalid_patient_id", "An explicit patient_id is required.")
         try:
             result = tool.handler(context, args)
             if tool.name in {"query_patient_records", "get_patient_timeline"} and isinstance(result, dict):
@@ -559,6 +589,20 @@ class HealthRAGService:
 
     def data_quality(self, patient_id: str, context: ExecutionContext):
         return self.call_tool("healthrag.check_data_quality", {"patient_id": patient_id}, context)
+
+    def analyze_patient_trends(self, patient_id: str, measure: str,
+                               context: ExecutionContext, start_date=None, end_date=None):
+        return self.call_tool("healthrag.analyze_patient_trends", {
+            "patient_id": patient_id, "measure": measure,
+            "start_date": start_date, "end_date": end_date,
+        }, context)
+
+    def summarize_cohort(self, context: ExecutionContext, query_name="timeline", term=None,
+                         start_date=None, end_date=None):
+        return self.call_tool("healthrag.summarize_cohort", {
+            "query_name": query_name, "term": term,
+            "start_date": start_date, "end_date": end_date,
+        }, context)
 
     def generate_report(self, patient_id: str, report_type: str, context: ExecutionContext):
         return self.call_tool("healthrag.generate_report_draft", {

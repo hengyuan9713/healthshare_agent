@@ -12,9 +12,9 @@ import uuid
 
 import typer
 
-try:
+if __package__:
     from .service import HealthRAGError, HealthRAGService
-except ImportError:  # pragma: no cover - supports direct execution from package folder
+else:  # pragma: no cover - supports direct execution from package folder
     from service import HealthRAGError, HealthRAGService
 
 
@@ -288,6 +288,33 @@ def data_summarize(
     group_by: str = typer.Option("record_type", "--group-by"),
 ):
     _run(ctx, lambda: _service(ctx).summarize_data(patient, _context(ctx, patient), group_by))
+
+
+@data_app.command("trend")
+def data_trend(
+    ctx: typer.Context,
+    patient: str = typer.Option(..., "--patient"),
+    measure: str = typer.Option(..., "--measure", help="Lab or vital display name, e.g. creatinine or systolic blood pressure."),
+    start_date: Optional[str] = typer.Option(None, "--start-date"),
+    end_date: Optional[str] = typer.Option(None, "--end-date"),
+):
+    _run(ctx, lambda: _service(ctx).analyze_patient_trends(
+        patient, measure, _context(ctx, patient), start_date=start_date, end_date=end_date,
+    ))
+
+
+@data_app.command("cohort")
+def data_cohort(
+    ctx: typer.Context,
+    query_name: str = typer.Option("timeline", "--query", help="timeline, patients, labs, vitals, encounters, conditions, medications, allergies, or notes."),
+    term: Optional[str] = typer.Option(None, "--term", help="Optional text filter such as asthma or creatinine."),
+    start_date: Optional[str] = typer.Option(None, "--start-date"),
+    end_date: Optional[str] = typer.Option(None, "--end-date"),
+):
+    _run(ctx, lambda: _service(ctx).summarize_cohort(
+        _context(ctx), query_name=query_name, term=term,
+        start_date=start_date, end_date=end_date,
+    ))
 
 
 @data_app.command("inspect")

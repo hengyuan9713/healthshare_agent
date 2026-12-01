@@ -14,16 +14,16 @@ source ~/.venvs/healthshare_rag/bin/activate
 python -m pip install -e ".[web,llm,mcp,notebook]"
 healthrag init --replay-fixtures
 healthrag --format json doctor
-python -m streamlit run healthshare_rag/app.py --server.address 127.0.0.1 --server.port 8502
+python -m streamlit run src/healthshare_rag/app.py --server.address 127.0.0.1 --server.port 8502
 ```
 
 Keep the virtual environment outside iCloud-synced Desktop/Documents folders on macOS. In this checkout, iCloud had offloaded compiled package files in the in-project `.venv` as `.icloud` placeholders, which caused NumPy, Pandas, and PyArrow import failures.
 
 ## Headless service and CLI
 
-The `healthrag` executable, local stdio MCP adapter, and Streamlit workflows now use `HealthRAGService` in `healthshare_rag/service.py`. These paths call named workflows directly; they do not start the optional internal LLM. The Streamlit chat retains the existing agent loop, but its tool calls now go through the shared service.
+The `healthrag` executable, local stdio MCP adapter, and Streamlit workflows use `HealthRAGService` in `src/healthshare_rag/service.py`. Offline chat calls deterministic workflows directly. In OpenAI and Gemini modes, each turn and the full conversation go to the selected provider; the model chooses whether to answer, clarify, or invoke a workflow through the local MCP server. The MCP server validates patient scope before running a tool.
 
-External agents should load the small bootstrap Skill at `healthshare_rag/skills/healthrag-cli/SKILL.md`, then discover only the capabilities relevant to the task:
+External agents should load the small bootstrap Skill at `src/healthshare_rag/skills/healthrag-cli/SKILL.md`, then discover only the capabilities relevant to the task:
 
 ```bash
 healthrag --format json skills search "laboratory"
@@ -34,27 +34,40 @@ healthrag --format json data query --patient P001 --query labs --lab-test creati
 healthrag --format json data query --patient P001 --query medications
 healthrag --format json data query --patient P001 --query vitals
 healthrag --format json data summarize --patient P001 --group-by record_type
+healthrag --format json data trend --patient P001 --measure creatinine
+healthrag --format json data cohort --query conditions --term hypertension
 healthrag --format json skills run lab-review --patient P001 --question "Review creatinine history"
 healthrag --format json mcp list
 ```
 
 Global `--limit`, `--cursor`, and `--fields` options bound list and record output. Use `--format text` for a human-readable representation. Skills and tool descriptions are loaded selectively; only the selected `describe` command returns full instructions or an input schema. `skills run` invokes an allowlisted deterministic workflow and never executes Skill scripts.
 
-The CLI includes `skills list/search/describe/resource/run`, `tools list/search/describe/call`, `data query/filter/summarize/inspect`, `mcp list`, and `doctor`. Tool invocation uses a fixed registry with argument validation. Data queries use approved record categories and date filters; arbitrary SQL and shell execution are not exposed. Dynamic connection management, REST/SDK interfaces, and IRIS/PostgreSQL adapters are later milestones.
+The CLI includes `skills list/search/describe/resource/run`, `tools list/search/describe/call`, `data query/filter/summarize/trend/cohort/inspect`, `mcp list`, and `doctor`. Tool invocation uses a fixed registry with argument validation. Data queries use approved record categories and date filters; arbitrary SQL and shell execution are not exposed.
 
-The local CLI and stdio MCP adapter currently use a synthetic demo policy that scopes each request to its selected synthetic patient. This is not user authentication or production patient authorization. Do not point this demo at real patient data. The default database is the existing checkout database when present, otherwise `~/.healthrag/demo.sqlite`; set `HEALTHSHARE_DB` to make the CLI, MCP server, and Streamlit app share a specific database file.
+The local CLI and stdio MCP adapter currently use a synthetic demo policy that scopes each request to its selected synthetic patient. This is not user authentication or production patient authorization. Do not point this demo at real patient data. The default database is `data/demo.sqlite` in a checkout when present, otherwise `~/.healthrag/demo.sqlite`; set `HEALTHSHARE_DB` to make the CLI, MCP server, and Streamlit app share a specific database file.
 
 Service construction is read-only. Initialize the local synthetic database explicitly with `healthrag init`; use `--replay-fixtures` to ingest the bundled FHIR and HL7 fixtures. The Streamlit demo explicitly initializes its configured synthetic database at startup.
 
-The Streamlit app seeds the replayable chart on first startup. Each synthetic patient has multiple dated visits. The patient timeline is organized into demographics, encounter history, vitals and laboratory results, problem list, medication requests, allergies, and narrative notes. Each row retains its source evidence ID and has an expandable payload and source-version history. The Data pipeline page can replay the same fixtures to demonstrate idempotency.
+The Streamlit app seeds the replayable chart on first startup. Each synthetic patient has multiple dated visits. Records include demographics, encounters, vitals, labs, problems, medication requests, allergies, and notes, each with source evidence and version history. Ask explicitly to replay the bundled feeds when you want to demonstrate idempotent ingestion.
 
-In Streamlit, choose a synthetic patient and Offline mode. Example questions:
+The interface uses a chat-first clinical cockpit pattern, informed by Counsel Health's public emphasis on continuous conversations and relevant chart context. In Assistant, name P001/P002/P003 or the synthetic patient's name for individual chart work, or ask an aggregate cohort question. The active patient follows the conversation for pronoun-based follow-ups; changing the patient name changes the focus. OpenAI and Gemini receive the full MCP tool catalog and select actions themselves; the server enforces the active patient scope. The Patient timeline, Reports & review, and Data pipeline workspaces retain the earlier UI's detailed source, report, review-packet, and replay views. The UI includes a side context panel, in-line patient/cohort visualizations, and expandable source details. The light palette adapts InterSystems' dark blue and teal brand cues; it is not a formal InterSystems UI theme.
 
-- What is the latest creatinine result?
-- Why was the patient hospitalized and what was the creatinine history?
-- Summarize the patient history and labs.
+In Streamlit, choose Offline, OpenAI, or Gemini mode. Example prompts:
 
-Open the evidence expander to see retrieved rows. Use **Data pipeline** to replay the FHIR R4 and HL7 v2 fixtures. Use **Patient timeline** to inspect normalized values, source versions, source effective time, ingestion time, and provenance IDs. Use **Reports & review** to create a persisted report draft and a fixture-driven simulated review packet. In chat, explicit report-generation requests route to that same deterministic workflow in one step, so the assistant does not fetch each chart category separately.
+- Summarize Demo Patient A's visits, conditions, and recent labs.
+- Show P001's creatinine trend with dates, units, and source IDs.
+- Review P001's medication list and allergies.
+- Summarize P002's hospitalization and related notes.
+- How many demo patients have hypertension?
+- Show the cohort's creatinine trend by month.
+- Create a source-linked encounter report for Demo Patient B.
+- Summarize the authorized cohort's lab results in 2026.
+
+Offline mode handles common chart, trend, and aggregate requests without an API key. In OpenAI and Gemini modes, every turn—including greetings and clarifications—is sent through the selected provider with the full conversation history and full MCP tool catalog. The model chooses tools, and the local MCP server enforces patient scope. Fixture replay is available to the model only through trusted local stdio MCP and should be called only for an explicit replay request. Open **Sources and analysis details** below an answer to review evidence. Patient trend and cohort requests can render line/bar charts alongside the response.
+
+### Workflow Skills
+
+In provider mode, the app supplies the available workflow Skill instructions with each request. The model chooses which guidance applies and which MCP tool to call; Skills do not grant additional permissions. The chart-review workflow covers longitudinal records, encounter review distinguishes structured events from narrative explanations, medication review reports only recorded orders/allergies, trend analysis keeps units separate, and cohort analysis returns aggregate counts plus descriptive monthly summaries.
 
 ## Provenance and replay contract
 
@@ -101,13 +114,16 @@ The local server exposes:
 
 - `query_patient_records` — explicit patient ID, fixed query enum, optional inclusive date range.
 - `search_notes` — explicit patient ID and bounded query/limit.
+- `analyze_patient_trends` — chronological lab/vital points and unit-safe arithmetic change.
+- `summarize_cohort` — aggregate counts and numeric summaries across only the caller's authorized patient set; no patient-level rows.
 - `get_patient_timeline` — latest accepted versions with provenance.
 - `get_source_version_history` — all accepted versions for a citation, scoped to the explicit patient.
 - `check_data_quality` — accepted-version/index state and data-quality summary. Remote callers receive patient-scoped fields; database-wide quarantine/conflict counts are withheld.
 - `prepare_triage_packet` — fixture-only result.
 - `generate_report_draft` — persists a deterministic draft.
+- `replay_demo_fixtures` — local stdio only; replays bundled synthetic feeds after an explicit request.
 
-Every tool call validates the supplied patient ID on the backend and returns either `{ok: true, ...}` or `{ok: false, error: {code, message}}`. No ingestion tool is exposed. Initialize the synthetic database first, then run the local stdio server from the repository root:
+Every patient-level tool validates the supplied patient ID on the backend; cohort aggregation uses only the caller's authorized patient set. Tools return either `{ok: true, ...}` or `{ok: false, error: {code, message}}`. Fixture replay is not listed or callable on remote HTTP. Initialize the synthetic database first, then run the local stdio server from the repository root:
 
 ```bash
 healthrag init
@@ -118,7 +134,7 @@ Or launch it in the MCP Inspector from this directory:
 
 ```bash
 healthrag init
-mcp dev mcp_server.py
+mcp dev src/healthshare_rag/mcp_server.py
 ```
 
 stdio is for a trusted local MCP host/Inspector. For a remote endpoint, configure authenticated Streamable HTTP. The server verifies access tokens issued by an external OIDC authorization server; it does not issue tokens or provide a login page. Remote mode refuses to start unless issuer, JWKS, resource URL, and an explicit subject-to-patient policy are configured.
@@ -133,11 +149,11 @@ export HEALTHRAG_MCP_PORT=8000
 export HEALTHRAG_OIDC_ISSUER_URL='https://login.example.org/'
 export HEALTHRAG_OIDC_JWKS_URL='https://login.example.org/.well-known/jwks.json'
 export HEALTHRAG_MCP_RESOURCE_URL='https://healthrag.example.org/mcp'
-export HEALTHRAG_MCP_ACCESS_POLICY='{"user-subject-from-token":{"patient_ids":["P001"],"permissions":["records:read","quality:read"]}}'
+export HEALTHRAG_MCP_ACCESS_POLICY='{"user-subject-from-token":{"patient_ids":["P001","P002","P003"],"permissions":["records:read","quality:read","cohort:read"]}}'
 python -m healthshare_rag.mcp_server
 ```
 
-The identity provider must issue a signed JWT access token whose `iss` matches the issuer, `aud` matches `HEALTHRAG_MCP_RESOURCE_URL`, and `sub` is present. The token must carry `healthrag:mcp` and the scope matching each allowed permission (`healthrag:records:read`, `healthrag:quality:read`, `healthrag:triage:prepare`, or `healthrag:reports:write`). A tool is listed only when both its token scope and the configured user's permission allow it. A tool call is allowed only when those checks pass and the requested `patient_id` is listed for that exact subject. The server checks every call; a caller cannot expand access by changing the patient ID argument. Configure signing algorithms with `HEALTHRAG_OIDC_ALGORITHMS` (default `RS256`; asymmetric algorithms only).
+The identity provider must issue a signed JWT access token whose `iss` matches the issuer, `aud` matches `HEALTHRAG_MCP_RESOURCE_URL`, and `sub` is present. The token must carry `healthrag:mcp` and the scope matching each allowed permission (`healthrag:records:read`, `healthrag:quality:read`, `healthrag:triage:prepare`, `healthrag:reports:write`, or `healthrag:cohort:read`). A tool is listed only when both its token scope and the configured user's permission allow it. Patient-specific tools additionally require the requested `patient_id` to be listed for that subject; cohort aggregation runs only over that subject's configured patient IDs. Configure signing algorithms with `HEALTHRAG_OIDC_ALGORITHMS` (default `RS256`; asymmetric algorithms only).
 
 Keep the HTTP listener on localhost for development. For remote users, run behind a trusted TLS-terminating reverse proxy, set `HEALTHRAG_MCP_HOST` to the appropriate interface, and set the resource URL to the public HTTPS `/mcp` URL. Provision the access policy through deployment secrets/configuration, never commit user identities or credentials. Local stdio mode remains a trusted-process boundary and uses the synthetic demo policy; it is not remote-user authentication. Do not point either mode at real patient data. The database-wide quarantine and conflict totals are withheld from remote MCP callers. See the [MCP Python SDK authorization guide](https://github.com/modelcontextprotocol/python-sdk/blob/main/docs/run/authorization.md), [transport guide](https://py.sdk.modelcontextprotocol.io/run/), and [OpenAI MCP guide](https://developers.openai.com/api/docs/guides/tools-connectors-mcp).
 
@@ -145,21 +161,26 @@ Keep the HTTP listener on localhost for development. For remote users, run behin
 
 The chat engine can use the offline demo, OpenAI, or Gemini. Enter an OpenAI or Gemini key in the sidebar, then click **Use key for this session**, or set `OPENAI_API_KEY` / `GEMINI_API_KEY` in the environment. Sidebar keys remain in the current Streamlit session's memory and are not written to the database or project files; use **Clear session key** to remove one. Optionally set `OPENAI_MODEL` (default `gpt-4.1-mini`) or `GEMINI_MODEL` (default `gemini-3.8-flash`). On macOS/Linux, for example: `export GEMINI_API_KEY='your-key'`. Do not put API keys in source files or commit them.
 
-Gemini calls use Google's OpenAI-compatible Chat Completions endpoint through the OpenAI Python SDK. The provider adapter converts the app's function declarations and executes returned tool calls through the same patient-scoped service tools. API calls may incur costs. Both providers receive the synthetic question and retrieved evidence; do not use real records.
+Gemini calls use Google's OpenAI-compatible Chat Completions endpoint through the OpenAI Python SDK. OpenAI and Gemini discover tools from the local MCP server and invoke those tools over MCP after the model requests them. API calls may incur costs. Providers receive the full synthetic conversation and evidence returned by the selected tools; do not use real records.
 
 ## Scope and current limitations
 
-The supported ingestion subset is FHIR Bundle resources `Patient`, `Encounter`, `Observation` (laboratory and vital-sign categories), `Condition`, `MedicationRequest`, `AllergyIntolerance`, and `DocumentReference` with inline document attachment content, plus a narrow HL7 v2 ORU^R01 subset containing `MSH`, `PID`, `OBR`, and numeric `OBX`. The synthetic chart includes identifiers, demographic fields, visit class/status/reason/location, coded observations with source and normalized values, problem status, medication status/dosage, allergy status/reactions, and encounter-linked notes. These are fixture-oriented parsers, not general-purpose FHIR validation or HL7 v2 parsing implementations. There is no external document URL fetching, FHIR server façade, clinical validation, signature workflow, or production PHI protection. Remote MCP has OIDC JWT verification and explicit per-subject patient/tool allowlists, but this prototype still lacks a user/tenant management system, managed authorization-policy storage, token issuance, rate limiting, and production operational controls. Local stdio and the Streamlit demo are synthetic demo scopes, not user authentication. Chat is an educational retrieval demo; chat responses are not automatically claim-verified. Review current intended-use boundaries against the [FDA Clinical Decision Support Software guidance (January 29, 2026)](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software).
+The supported ingestion subset is FHIR Bundle resources `Patient`, `Encounter`, `Observation` (laboratory and vital-sign categories), `Condition`, `MedicationRequest`, `AllergyIntolerance`, and `DocumentReference` with inline document attachment content, plus a narrow HL7 v2 ORU^R01 subset containing `MSH`, `PID`, `OBR`, and numeric `OBX`. These fixture-oriented parsers are not general-purpose FHIR validation or HL7 v2 parsing implementations. No live Epic endpoint, SMART OAuth flow, FHIR server façade, external document URL fetching, clinical validation, signature workflow, or production PHI protection is configured. Epic deployment endpoints and resource/search capabilities vary by organization; a production connection needs the target organization's app registration, least-privilege SMART scopes, endpoint capability checks, and security review. The aggregate analytics tools provide arithmetic and descriptive statistics only; monthly means are sparse-demo summaries, not validated population trends, and the sample is too small for quality measurement or statistical inference. Remote MCP has OIDC JWT verification and explicit per-subject patient/tool allowlists, but this prototype still lacks a user/tenant management system, managed authorization-policy storage, token issuance, rate limiting, and production operational controls. Local stdio and the Streamlit demo are synthetic demo scopes, not user authentication. Chat answers are educational and are not automatically claim-verified. Review current intended-use boundaries against the [FDA Clinical Decision Support Software guidance (January 29, 2026)](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software).
+
+### Product and interoperability references
+
+- [Counsel Health](https://www.counselhealth.com/) publicly describes a conversational patient front door with ongoing context; its [EHR design article](https://www.counselhealth.com/blog/why-we-built-our-own-ehr) discusses context-aware summaries and a purpose-built interface. The local chat-first cockpit borrows these interaction principles, not Counsel's private product implementation.
+- [Epic's FHIR interface catalog](https://open.epic.com/Interface/FHIR) and [technical specifications](https://open.epic.com/TechnicalSpecifications) document a standards-based exchange surface whose available resources, search parameters, and behavior are organization-specific. A real Epic integration still needs the target organization's app registration, SMART OAuth configuration, endpoint discovery/capability checks, and security approval.
+- Cohort counts here are exploratory summaries. A production quality measure needs a defined population, numerator/denominator logic, exclusions, and terminology value sets; see [CMS eCQM Basics](https://ecqi.healthit.gov/sites/default/files/eCQM-Basics-February-2026.pdf#page=1).
 
 ## Demo acceptance walkthrough
 
-1. In **Data pipeline**, the first replay should report accepted FHIR/HL7 records. Run it again: those records should report as replays, with no index version change.
-2. Confirm the Patient timeline lists at least three encounters for each synthetic patient, and includes the profile, vitals/labs, problem list, medications, allergies, and notes. P001's FHIR creatinine v1 (`88.4 umol/L`) normalizes to `1.0 mg/dL` and v2 (`97.24 umol/L`) to `1.1 mg/dL`. The timeline shows v2 and its version-history expander retains v1. Original quantity, code, and unit remain in each source payload. P003's ALT and P002's HL7 creatinine exercise the FHIR and HL7 paths.
-3. In **Patient timeline**, verify UTC source times, stable version-specific `SRC-...` IDs, separate ingestion timestamps, and source payload details. Date-only records remain date-only.
-4. In **Reports & review**, generate two drafts of the same type: versions increase, with evidence and note-index versions recorded. Resolve each citation through its source expander. A fake or cross-patient ID passed to `validate_claim_references` returns `missing` or `cross_patient`; resolved references still begin with support status `unreviewed`.
-5. Change a claim's local demo annotation to `supported` or `unsupported`. The saved draft JSON remains unchanged; the claim review state and timestamp are stored separately.
-6. Select P001 / E02 / `TRIAGE_DEMO_V1` for the configured simulated packet. Use another encounter or `UNKNOWN_PROTOCOL` to see `not_assessed` with `human_review_required: true`.
-7. In MCP Inspector (`mcp dev mcp_server.py`), discover the seven documented tools and call them with a valid and invalid patient ID. Confirm no ingestion tool is listed.
+1. Ask for a patient by ID or name; confirm the context panel switches to that chart. Ask a follow-up with a pronoun and confirm the prior patient focus carries forward.
+2. Ask for P001's creatinine trend and compare its dated points, chart, units, and evidence IDs to the timeline.
+3. Ask how many demo patients have hypertension; confirm the cohort answer contains aggregate counts without patient-level rows.
+4. Ask for the cohort's creatinine trend by month; confirm measure/unit-separated averages, chart, aggregate evidence ID, and sparse-data caveat.
+5. Ask for a patient report; confirm the deterministic draft retains claim citations and the evidence panel lists its source IDs.
+6. In the CLI or MCP Inspector, discover and call `analyze_patient_trends` and `summarize_cohort`. The cohort permission is separately gated as `cohort:read`.
 
 Changed-payload conflict, unresolved/ambiguous identity, missing/unknown normalization, and prompt-injection handling can be exercised through the workflow functions with modified synthetic fixture payloads. These are not activated by the one-click demo fixture.
 

@@ -3,9 +3,9 @@
 Run from the repository root with:
     python -m healthshare_rag.mcp_server
 
-Ingestion is intentionally not exposed here. This adapter is a local MCP server;
-stdio is for a trusted local process. Set HEALTHRAG_MCP_TRANSPORT=streamable-http
-to start the OIDC-protected remote endpoint.
+Fixture replay is exposed only on trusted local stdio and is available to chat
+only when the user explicitly requests it. Set
+HEALTHRAG_MCP_TRANSPORT=streamable-http to start the OIDC-protected endpoint.
 """
 from __future__ import annotations
 
@@ -16,16 +16,16 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.types import ToolAnnotations
 
-try:
+if __package__:
     from .service import HealthRAGError, HealthRAGService, default_database_path
-except ImportError:
+else:  # pragma: no cover - supports mcp dev script execution
     from service import HealthRAGError, HealthRAGService, default_database_path
 
-try:
+if __package__:
     from .mcp_auth import (
         allowed_tool_names, auth_settings_from_env, build_execution_context, parse_access_policy,
     )
-except ImportError:
+else:  # pragma: no cover - supports mcp dev script execution
     from mcp_auth import allowed_tool_names, auth_settings_from_env, build_execution_context, parse_access_policy
 
 
@@ -33,6 +33,14 @@ DB = default_database_path()
 SERVICE = HealthRAGService(DB)
 
 TRANSPORT = os.getenv("HEALTHRAG_MCP_TRANSPORT", "stdio").strip().lower()
+CHAT_AGENT = os.getenv("HEALTHRAG_CHAT_AGENT") == "1"
+CHAT_PATIENT_ID = os.getenv("HEALTHRAG_CHAT_PATIENT_ID", "").strip()
+PATIENT_SCOPED_TOOLS = frozenset({
+    "healthrag.query_patient_records", "healthrag.search_notes",
+    "healthrag.analyze_patient_trends", "healthrag.check_data_quality",
+    "healthrag.get_patient_timeline", "healthrag.get_source_version_history",
+    "healthrag.prepare_triage_packet", "healthrag.generate_report_draft",
+})
 if TRANSPORT not in {"stdio", "streamable-http"}:
     raise RuntimeError("HEALTHRAG_MCP_TRANSPORT must be 'stdio' or 'streamable-http'.")
 
@@ -62,10 +70,22 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 REPORT_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False,
 )
+REPLAY_WRITE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False,
+)
 
 
 def _call(name, patient_id, **kwargs):
     try:
+        if CHAT_AGENT and name in PATIENT_SCOPED_TOOLS:
+            if not CHAT_PATIENT_ID:
+                raise HealthRAGError(
+                    "invalid_patient_id", "Ask which demo patient to focus on before querying an individual chart."
+                )
+            if patient_id != CHAT_PATIENT_ID:
+                raise HealthRAGError(
+                    "patient_forbidden", "This conversation turn is scoped to the selected demo patient."
+                )
         if TRANSPORT == "streamable-http":
             context = build_execution_context(
                 get_access_token(), ACCESS_POLICY, patient_id, name,
@@ -96,6 +116,26 @@ def _call(name, patient_id, **kwargs):
         return {"ok": False, "error": {"code": "internal_error", "message": "The workflow request failed."}}
 
 
+def _call_cohort(name, **kwargs):
+    """Run aggregate-only tools across the caller's explicit authorized patient set."""
+    try:
+        if TRANSPORT == "streamable-http":
+            token = get_access_token()
+            policy = ACCESS_POLICY.get(token.subject) if token and token.subject else None
+            if not policy or not policy.patient_ids:
+                raise HealthRAGError("permission_denied", "No authorized patient cohort is configured.")
+            anchor_patient = sorted(policy.patient_ids)[0]
+            context = build_execution_context(token, ACCESS_POLICY, anchor_patient, name)
+        else:
+            context = SERVICE.demo_context("mcp-stdio")
+        result = SERVICE.call_tool(name, kwargs, context)
+        return result
+    except HealthRAGError as exc:
+        return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+    except Exception:
+        return {"ok": False, "error": {"code": "internal_error", "message": "The workflow request failed."}}
+
+
 @mcp.tool(annotations=READ_ONLY)
 def query_patient_records(
     patient_id: str,
@@ -120,6 +160,33 @@ def query_patient_records(
 def search_notes(patient_id: str, query: str, limit: int = 3) -> dict:
     """Search note text for one explicit synthetic patient; scores are lexical overlap scores."""
     return _call("healthrag.search_notes", patient_id, query=query, limit=limit)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def analyze_patient_trends(
+    patient_id: str,
+    measure: str,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """Return dated numeric lab/vital values, evidence IDs, and unit-safe arithmetic deltas."""
+    return _call("healthrag.analyze_patient_trends", patient_id, measure=measure,
+                 start_date=start_date, end_date=end_date)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def summarize_cohort(
+    query_name: Literal[
+        "timeline", "patients", "labs", "vitals", "encounters", "conditions",
+        "medications", "allergies", "notes",
+    ],
+    term: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """Return aggregate counts only over the authenticated caller's authorized patient IDs."""
+    return _call_cohort("healthrag.summarize_cohort", query_name=query_name, term=term,
+                        start_date=start_date, end_date=end_date)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -159,6 +226,25 @@ def generate_report_draft(
 ) -> dict:
     """Persist a deterministic evidence-linked draft; claim support remains unreviewed."""
     return _call("healthrag.generate_report_draft", patient_id, report_type=report_type)
+
+
+@mcp.tool(annotations=REPLAY_WRITE)
+def replay_demo_fixtures() -> dict:
+    """Replay bundled synthetic FHIR and HL7 fixtures after an explicit user request.
+
+    This state-changing operation is available only through trusted local stdio.
+    Exact fixture replays are idempotent; conflicting source versions are quarantined.
+    """
+    if TRANSPORT != "stdio":
+        return {"ok": False, "error": {"code": "permission_denied", "message": "Fixture replay is local-only."}}
+    try:
+        context = SERVICE.demo_context("mcp-stdio")
+        result = SERVICE.call_tool("healthrag.replay_demo_fixtures", {}, context)
+        return {"ok": True, "data": result}
+    except HealthRAGError as exc:
+        return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+    except Exception:
+        return {"ok": False, "error": {"code": "internal_error", "message": "The workflow request failed."}}
 
 
 if __name__ == "__main__":

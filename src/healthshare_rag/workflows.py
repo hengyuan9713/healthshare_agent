@@ -18,11 +18,12 @@ import binascii
 import json
 import re
 import sqlite3
+import statistics
 import uuid
 
-try:  # Supports both `streamlit run app.py` and `python -m healthshare_rag...`.
+if __package__:
     from .healthrag import init_db
-except ImportError:
+else:  # pragma: no cover - supports direct script execution
     from healthrag import init_db
 
 
@@ -979,6 +980,181 @@ def query_patient_records(path, patient_id, query_name="timeline", lab_test=None
     return {"ok": True, "patient_id": patient_id, "query_name": query_name,
             "date_range_semantics": "inclusive UTC calendar dates; records without normalized effective dates are excluded when a filter is supplied",
             "records": rows}
+
+
+def analyze_patient_trend(path, patient_id, measure, start_date=None, end_date=None):
+    """Return a source-linked numeric series and arithmetic deltas, without clinical interpretation."""
+    if not isinstance(measure, str) or not measure.strip() or len(measure) > 80:
+        raise WorkflowError("invalid_measure", "measure must contain 1–80 characters.")
+    query = query_patient_records(path, patient_id, "timeline", start_date=start_date, end_date=end_date)
+    term = measure.strip().casefold()
+    points = []
+    for row in query["records"]:
+        if row["record_type"] not in {"lab", "vital"}:
+            continue
+        normalized = row["normalized"]
+        label = normalized.get("test") or normalized.get("display") or ""
+        if term not in label.casefold() and term not in str(normalized.get("display", "")).casefold():
+            continue
+        value = normalized.get("value")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        points.append({
+            "date": row["effective"]["value"],
+            "value": float(value),
+            "unit": normalized.get("unit") or "",
+            "record_type": row["record_type"],
+            "evidence_id": row["evidence_id"],
+            "display": label or measure,
+        })
+    points.sort(key=lambda point: (point["date"] or "", point["evidence_id"]))
+    units = {}
+    for point in points:
+        units.setdefault(point["unit"], []).append(point)
+    summaries = []
+    for unit, series in sorted(units.items()):
+        first, latest = series[0], series[-1]
+        delta = latest["value"] - first["value"] if len(series) >= 2 else None
+        percent_change = ((delta / first["value"] * 100)
+                          if delta is not None and first["value"] else None)
+        summaries.append({
+            "unit": unit,
+            "count": len(series),
+            "first": {"date": first["date"], "value": first["value"], "evidence_id": first["evidence_id"]},
+            "latest": {"date": latest["date"], "value": latest["value"], "evidence_id": latest["evidence_id"]},
+            "change": round(delta, 4) if delta is not None else None,
+            "percent_change": round(percent_change, 2) if percent_change is not None else None,
+            "arithmetic_direction": (
+                "insufficient_points" if delta is None
+                else "increased" if delta > 0
+                else "decreased" if delta < 0 else "unchanged"
+            ),
+        })
+    return {
+        "ok": True,
+        "patient_id": patient_id,
+        "measure": measure.strip(),
+        "points": points,
+        "unit_summaries": summaries,
+        "date_range": {"start_date": start_date, "end_date": end_date},
+        "interpretation": "Arithmetic summary only. Different units are kept separate; no clinical significance is inferred.",
+    }
+
+
+def summarize_cohort(path, authorized_patient_ids, query_name="timeline", term=None,
+                     start_date=None, end_date=None):
+    """Aggregate approved records over an already-authorized patient set; never return patient rows."""
+    query_types = {
+        "timeline": None, "patients": "patient", "labs": "lab", "vitals": "vital",
+        "encounters": "encounter", "conditions": "condition", "medications": "medication",
+        "allergies": "allergy", "notes": "note",
+    }
+    if query_name not in query_types:
+        raise WorkflowError("invalid_query_name", "Unsupported cohort record category.")
+    if term is not None and (not isinstance(term, str) or len(term) > 80):
+        raise WorkflowError("invalid_term", "term must be at most 80 characters.")
+    _validate_date_range(start_date, end_date)
+    patient_ids = sorted(set(authorized_patient_ids))
+    if not patient_ids:
+        raise WorkflowError("empty_cohort_scope", "No authorized patients are available for this cohort summary.")
+
+    records = []
+    for patient_id in patient_ids:
+        validate_patient(path, patient_id)
+        rows = get_patient_timeline(path, patient_id, start_date, end_date, query_types[query_name])
+        for row in rows:
+            normalized = row["normalized"]
+            searchable = " ".join(str(value) for value in normalized.values()).casefold()
+            if term and term.strip().casefold() not in searchable:
+                continue
+            records.append((patient_id, row))
+
+    category_counts = {}
+    numeric_groups = {}
+    monthly_groups = {}
+    for patient_id, row in records:
+        normalized = row["normalized"]
+        record_type = row["record_type"]
+        if record_type in {"lab", "vital"}:
+            label = normalized.get("test") or normalized.get("display") or record_type
+        elif record_type == "encounter":
+            label = normalized.get("reason") or "Encounter"
+        elif record_type == "condition":
+            label = normalized.get("display") or "Condition"
+        elif record_type == "medication":
+            label = normalized.get("medication") or "Medication"
+        elif record_type == "allergy":
+            label = normalized.get("allergen") or "Allergy"
+        elif record_type == "patient":
+            label = "Demographic profile"
+        else:
+            label = normalized.get("type") or "Clinical note"
+        group = category_counts.setdefault(str(label), {"record_count": 0, "patient_ids": set()})
+        group["record_count"] += 1
+        group["patient_ids"].add(patient_id)
+        value = normalized.get("value")
+        if record_type in {"lab", "vital"} and isinstance(value, (int, float)) and not isinstance(value, bool):
+            key = (str(label), str(normalized.get("unit") or ""))
+            numeric_groups.setdefault(key, {"values": [], "patient_ids": set()})
+            numeric_groups[key]["values"].append(float(value))
+            numeric_groups[key]["patient_ids"].add(patient_id)
+            effective = row["effective"].get("value") or ""
+            if len(effective) >= 7 and effective[4:5] == "-":
+                period_key = (str(label), str(normalized.get("unit") or ""), effective[:7])
+                monthly_groups.setdefault(period_key, {"values": [], "patient_ids": set()})
+                monthly_groups[period_key]["values"].append(float(value))
+                monthly_groups[period_key]["patient_ids"].add(patient_id)
+
+    category_rows = [
+        {"category": name, "record_count": item["record_count"], "patient_count": len(item["patient_ids"])}
+        for name, item in sorted(category_counts.items(), key=lambda pair: (-pair[1]["record_count"], pair[0]))
+    ]
+    numeric_rows = []
+    for (measure, unit), item in sorted(numeric_groups.items()):
+        values = item["values"]
+        numeric_rows.append({
+            "measure": measure,
+            "unit": unit,
+            "measurement_count": len(values),
+            "patient_count": len(item["patient_ids"]),
+            "mean": round(statistics.mean(values), 4),
+            "median": round(statistics.median(values), 4),
+            "minimum": min(values),
+            "maximum": max(values),
+        })
+    monthly_rows = []
+    for (measure, unit, period), item in sorted(monthly_groups.items()):
+        values = item["values"]
+        monthly_rows.append({
+            "measure": measure,
+            "unit": unit,
+            "period": period,
+            "measurement_count": len(values),
+            "patient_count": len(item["patient_ids"]),
+            "mean": round(statistics.mean(values), 4),
+            "minimum": min(values),
+            "maximum": max(values),
+        })
+    return {
+        "ok": True,
+        "aggregate_id": "AGG-" + _hash(_json({
+            "query_name": query_name,
+            "term": term,
+            "start_date": start_date,
+            "end_date": end_date,
+            "evidence_ids": sorted(row["evidence_id"] for _, row in records),
+        }))[:20],
+        "query_name": query_name,
+        "term": term,
+        "date_range": {"start_date": start_date, "end_date": end_date},
+        "authorized_cohort_size": len(patient_ids),
+        "matching_patient_count": len({patient_id for patient_id, _ in records}),
+        "matching_record_count": len(records),
+        "category_counts": category_rows,
+        "numeric_summaries": numeric_rows,
+        "monthly_numeric_summaries": monthly_rows,
+        "limitations": "Aggregate counts cover only records and patients authorized for this request. Units are not pooled. Synthetic data; no statistical inference.",
+    }
 
 
 def search_patient_notes(path, patient_id, query, limit=3):
