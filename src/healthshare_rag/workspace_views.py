@@ -1,6 +1,9 @@
 """Patient timeline, report review, and data pipeline views."""
 from __future__ import annotations
 
+import html
+
+import pandas as pd
 import streamlit as st
 
 if __package__:
@@ -40,6 +43,98 @@ def render_detail_table(values):
     ]
     if rows:
         st.dataframe(rows, width="stretch", hide_index=True)
+
+
+_PROFILE_ICONS = {
+    "mrn": '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="7" cy="9" r="1.5"/><path d="M5 13c.6-1.3 3.4-1.3 4 0m2-3h4m-4 3h4"/></svg>',
+    "birth": '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="14" height="13" rx="2"/><path d="M6.5 2.5v4m7-4v4M3 8h14m-10 3h2m3 0h2m-7 3h2"/></svg>',
+    "gender": '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="6.5" r="3"/><path d="M4.5 17c.6-3.2 2.4-4.8 5.5-4.8s4.9 1.6 5.5 4.8"/></svg>',
+    "language": '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 4.5h14v9H9l-4 3v-3H3z"/><path d="M7 7.5h6m-6 3h4"/></svg>',
+    "status": '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7"/><path d="M10 9v4m0-6h.01"/></svg>',
+}
+
+
+def render_patient_profile(profile, patient_id):
+    values = profile.get("normalized") or {}
+    name = values.get("name") or patient_id
+    initials = "".join(part[0] for part in str(name).split()[:2] if part).upper() or "P"
+    active = values.get("active")
+    status = "Active" if active is True else "Inactive" if active is False else None
+    facts = [
+        ("mrn", "Medical record number", values.get("mrn")),
+        ("birth", "Date of birth", values.get("birth_date")),
+        ("gender", "Administrative gender", values.get("administrative_gender")),
+        ("language", "Preferred language", values.get("language")),
+        ("status", "Profile status", status),
+    ]
+    fact_markup = "".join(
+        "<div class=\"patient-profile__fact\">"
+        f"{_PROFILE_ICONS[icon]}"
+        "<span class=\"patient-profile__fact-copy\">"
+        f"<span class=\"patient-profile__label\">{html.escape(label)}</span>"
+        f"<strong>{html.escape(_display_value(value))}</strong>"
+        "</span></div>"
+        for icon, label, value in facts if value not in (None, "", [], {})
+    )
+    if not fact_markup:
+        fact_markup = '<p class="patient-profile__empty">No additional demographic details are present in this source profile.</p>'
+    st.markdown(
+        f"""<section class="patient-profile" role="group" aria-label="Synthetic patient profile">
+          <div class="patient-profile__identity">
+            <span class="patient-profile__avatar" aria-hidden="true">{html.escape(initials)}</span>
+            <div class="patient-profile__name-block">
+              <span class="patient-profile__eyebrow">Synthetic patient profile</span>
+              <h3>{html.escape(str(name))}</h3>
+              <span class="patient-profile__id">Patient ID · {html.escape(str(patient_id))}</span>
+            </div>
+          </div>
+          <div class="patient-profile__facts">{fact_markup}</div>
+          <div class="patient-profile__footer">
+            <span>Source evidence</span>
+            <code>{html.escape(str(profile.get('evidence_id') or 'Not supplied'))}</code>
+            <span class="patient-profile__synthetic">Synthetic demo record</span>
+          </div>
+        </section>""",
+        unsafe_allow_html=True,
+    )
+
+
+def render_report_visualizations(report):
+    visualizations = report.get("visualizations") or {}
+    counts = visualizations.get("record_counts") or []
+    series_items = visualizations.get("measurement_series") or []
+    if not counts and not series_items:
+        return
+    st.markdown("### Visual summary")
+    if counts:
+        count_frame = pd.DataFrame(counts).rename(columns={
+            "record_type": "Record type", "record_count": "Records",
+        })
+        count_frame["Record type"] = count_frame["Record type"].str.replace("_", " ").str.title()
+        st.bar_chart(count_frame.set_index("Record type")[["Records"]], y_label="Records")
+    single_date_rows = []
+    for item in series_items:
+        points = item.get("points") or []
+        if not points:
+            continue
+        dated_points = [point for point in points if point.get("date")]
+        distinct_dates = {point["date"] for point in dated_points}
+        measure = item.get("measure", "Measure")
+        unit = item.get("unit") or ""
+        if len(distinct_dates) < 2:
+            single_date_rows.extend({
+                "Measure": measure,
+                "Date": point.get("date") or "Date not supplied",
+                "Value": point.get("value"),
+                "Unit": unit or "—",
+            } for point in points)
+            continue
+        frame = pd.DataFrame(dated_points).sort_values("date")
+        st.markdown(f"**{measure} · {unit or 'unit not supplied'}**")
+        st.line_chart(frame.set_index("date")[["value"]], y_label=unit or "Value")
+    if single_date_rows:
+        st.dataframe(single_date_rows, width="stretch", hide_index=True)
+    st.caption("Charts summarize records in this draft. They show recorded values and counts, without clinical interpretation.")
 
 def render_ingestion_summary(result):
     labels = {"fhir": "FHIR R4", "hl7": "HL7 v2 ORU"}
@@ -85,16 +180,7 @@ def render_patient_timeline(service, patient):
         profiles = grouped.get("patient", [])
         if profiles:
             profile = profiles[-1]
-            values = profile["normalized"]
-            render_chart_table("Patient profile", [("Field", "field"), ("Value", "value"), ("Source evidence", "evidence_id")], [
-                {"field": "Patient ID", "value": patient, "evidence_id": profile["evidence_id"]},
-                {"field": "Name", "value": values.get("name"), "evidence_id": profile["evidence_id"]},
-                {"field": "MRN", "value": values.get("mrn"), "evidence_id": profile["evidence_id"]},
-                {"field": "Date of birth", "value": values.get("birth_date"), "evidence_id": profile["evidence_id"]},
-                {"field": "Administrative gender", "value": values.get("administrative_gender"), "evidence_id": profile["evidence_id"]},
-                {"field": "Preferred language", "value": values.get("language"), "evidence_id": profile["evidence_id"]},
-                {"field": "Active", "value": values.get("active"), "evidence_id": profile["evidence_id"]},
-            ])
+            render_patient_profile(profile, patient)
 
         encounter_rows = []
         for row in grouped.get("encounter", []):
@@ -266,13 +352,15 @@ def render_reports_review(service, patient):
         st.session_state["selected_report_id"] = selected_report_id
         st.download_button("Download draft as Markdown", selected["body_markdown"],
                            file_name=f"{selected['report_id']}.md", mime="text/markdown")
+        render_report_visualizations(selected)
         st.markdown(selected["body_markdown"])
         st.markdown("### Claim review status")
-        st.dataframe([{"claim_id": c["claim_id"], "claim": c["text"],
-                       "source_ids": ", ".join(c["source_ids"]),
-                       "reference_status": c["reference_status"],
-                       "support_status": c["support_status"],
-                       "reviewed_at": c.get("reviewed_at")} for c in selected["claims"]],
+        st.dataframe([{"Claim": c["claim_id"], "Finding": c["text"],
+                       "References": ", ".join(f"[{number}]" for number in c.get("reference_numbers", []))
+                       or ", ".join(c.get("source_ids", [])),
+                       "Reference check": c["reference_status"],
+                       "Review": c["support_status"],
+                       "Reviewed": c.get("reviewed_at")} for c in selected["claims"]],
                      width="stretch", hide_index=True)
         timeline_by_id = {row["evidence_id"]: row for row in service.patient_timeline(patient, context)}
         for claim in selected["claims"]:
@@ -292,7 +380,11 @@ def render_reports_review(service, patient):
                     except HealthRAGError as exc:
                         st.error(f"{exc.code}: {exc.message}")
                 st.caption("This is a local demo annotation. The app does not authenticate reviewers or record a clinical attestation.")
-            with st.expander(f"Source for {claim['claim_id']} · {', '.join(claim['source_ids'])}"):
+            reference_label = (
+                ", ".join(f"[{number}]" for number in claim.get("reference_numbers", []))
+                or ", ".join(claim.get("source_ids", []))
+            )
+            with st.expander(f"Sources for {claim['claim_id']} · {reference_label or 'source details'}"):
                 for source_id in claim["source_ids"]:
                     source = timeline_by_id.get(source_id)
                     if source:

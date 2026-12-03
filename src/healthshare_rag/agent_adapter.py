@@ -441,17 +441,19 @@ def _mcp_result_payload(result):
 
 
 def run_mcp_agent(*, question, provider, api_key, model=None, system_prompt=None,
-                  history=None, database_path=None, patient_id=None, max_steps=7):
+                  history=None, database_path=None, patient_id=None, data_backend=None,
+                  max_steps=7):
     """Ask the LLM to choose tools, executing its calls through the local MCP server."""
     return asyncio.run(_run_mcp_agent(
         question=question, provider=provider, api_key=api_key, model=model,
         system_prompt=system_prompt, history=history, database_path=database_path,
-        patient_id=patient_id, max_steps=max_steps,
+        patient_id=patient_id, data_backend=data_backend, max_steps=max_steps,
     ))
 
 
 async def _run_mcp_agent(*, question, provider, api_key, model=None, system_prompt=None,
-                         history=None, database_path=None, patient_id=None, max_steps=7):
+                         history=None, database_path=None, patient_id=None, data_backend=None,
+                         max_steps=7):
     try:
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -478,7 +480,7 @@ async def _run_mcp_agent(*, question, provider, api_key, model=None, system_prom
         "HEALTHRAG_CHAT_PATIENT_ID": patient_id or "",
         "PYTHONPATH": str(project_root),
     })
-    child_env.update(backend_child_environment())
+    child_env.update(backend_child_environment(data_backend))
     if __package__:
         from .pubmed import configured_ncbi_email
     else:  # pragma: no cover - supports running app.py from package folder

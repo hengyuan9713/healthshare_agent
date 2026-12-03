@@ -1301,6 +1301,40 @@ def _render_claim(record):
             "support_status": "unreviewed"}
 
 
+def _report_visualizations(records):
+    """Build bounded, descriptive report charts from the records in scope."""
+    counts = {}
+    measurements = {}
+    for record in records:
+        record_type = record.get("record_type", "unknown")
+        counts[record_type] = counts.get(record_type, 0) + 1
+        if record_type not in {"lab", "vital"}:
+            continue
+        normalized = record.get("normalized") or {}
+        value = normalized.get("value")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        measure = normalized.get("test") or normalized.get("display") or record_type.title()
+        unit = normalized.get("unit") or ""
+        key = (str(measure), str(unit))
+        measurements.setdefault(key, []).append({
+            "date": (record.get("effective") or {}).get("value") or "",
+            "value": value,
+            "evidence_id": record.get("evidence_id"),
+        })
+    series = []
+    for (measure, unit), points in sorted(measurements.items()):
+        points.sort(key=lambda point: (point["date"], point["evidence_id"] or ""))
+        series.append({"measure": measure, "unit": unit, "points": points})
+    return {
+        "record_counts": [
+            {"record_type": record_type, "record_count": count}
+            for record_type, count in sorted(counts.items())
+        ],
+        "measurement_series": series,
+    }
+
+
 def generate_report_draft(path, patient_id, report_type="longitudinal_summary"):
     ensure_workflow_schema(path)
     allowed = {"longitudinal_summary", "encounter_summary", "lab_summary"}
@@ -1321,6 +1355,32 @@ def generate_report_draft(path, patient_id, report_type="longitudinal_summary"):
         # participates in generating or changing report facts in this demo.
         reference_checks = _validate_claim_references(conn, patient_id, claims)
         claims = [claim for claim, check in zip(claims, reference_checks) if check["reference_status"] == "valid"]
+        evidence_by_id = {row["evidence_id"]: row for row in records}
+        validated_evidence_ids = {
+            source_id for claim in claims for source_id in claim.get("source_ids", [])
+        }
+        validated_records = [
+            row for row in records if row["evidence_id"] in validated_evidence_ids
+        ]
+        source_index = []
+        source_numbers = {}
+        for claim in claims:
+            reference_numbers = []
+            for source_id in claim["source_ids"]:
+                if source_id not in source_numbers:
+                    source_numbers[source_id] = len(source_index) + 1
+                    source = evidence_by_id.get(source_id, {})
+                    source_index.append({
+                        "number": source_numbers[source_id],
+                        "source_id": source_id,
+                        "record_type": source.get("record_type", claim["record_type"]),
+                        "effective": (source.get("effective") or {}).get("value"),
+                        "source_system": (source.get("source") or {}).get("source_system"),
+                        "source_record_id": (source.get("source") or {}).get("source_record_id"),
+                    })
+                reference_numbers.append(source_numbers[source_id])
+            claim["reference_numbers"] = reference_numbers
+        visualizations = _report_visualizations(validated_records)
         evidence_snapshot = [{"evidence_id": row["evidence_id"], "payload_hash": row["source"]["payload_hash"]} for row in records]
         evidence_version = "EVD-" + _hash(_json(evidence_snapshot))[:24]
         index_row = conn.execute("SELECT index_version FROM current_index_state WHERE patient_id=?", (patient_id,)).fetchone()
@@ -1342,6 +1402,13 @@ def generate_report_draft(path, patient_id, report_type="longitudinal_summary"):
                       f"- Draft version: `{draft_version}`", f"- Generated: `{generated_at}`",
                       f"- Evidence version: `{evidence_version}`", "",
                       "## Record summary", f"- Evidence records in scope: {len(records)}", ""]
+        if visualizations["record_counts"]:
+            body_lines.extend(["## Visual summary data", "", "| Record type | Records |", "|---|---:|"])
+            body_lines.extend(
+                f"| {item['record_type'].replace('_', ' ').title()} | {item['record_count']} |"
+                for item in visualizations["record_counts"]
+            )
+            body_lines.append("")
         sections = [
             ("patient", "Patient profile"), ("encounter", "Encounters"),
             ("vital", "Vital signs"), ("lab", "Laboratory results"),
@@ -1352,20 +1419,41 @@ def generate_report_draft(path, patient_id, report_type="longitudinal_summary"):
             section_claims = [claim for claim in claims if claim["record_type"] == record_type]
             if section_claims:
                 body_lines.extend([f"## {heading}", ""])
-                body_lines.extend(f"- {claim['text']} [{', '.join(claim['source_ids'])}]" for claim in section_claims)
+                body_lines.extend(
+                    f"- {claim['text']} " + " ".join(f"[{number}]" for number in claim["reference_numbers"])
+                    for claim in section_claims
+                )
                 body_lines.append("")
         if not claims:
             body_lines.append("No evidence-derived claims are available for this report scope.")
+        if visualizations["measurement_series"]:
+            body_lines.extend(["## Dated measurements", ""])
+            for series in visualizations["measurement_series"]:
+                body_lines.extend([f"### {series['measure']} · {series['unit'] or 'unit not supplied'}", ""])
+                body_lines.extend(
+                    f"- {point['date'] or 'Date not supplied'}: {point['value']} [{source_numbers.get(point['evidence_id'], 'source unavailable')}]"
+                    for point in series["points"]
+                )
+                body_lines.append("")
+        if source_index:
+            body_lines.extend(["## Source index", ""])
+            body_lines.extend(
+                f"- [{item['number']}] [{item['source_id']}] — {item['record_type']} · "
+                f"{item['effective'] or 'date not supplied'} · {item['source_system'] or 'source not supplied'}"
+                for item in source_index
+            )
+            body_lines.append("")
         body_lines.extend(["## Traceability", "- Every record-derived clinical claim is linked to a version-specific source record.",
                            "- Source references were checked for existence and patient ownership.",
                            "- Claim support is tracked separately in the claim review table; citation resolution is not semantic support.",
-                           f"- Note index version: `{index_version}`", "",
+                           f"- Note search index snapshot: `{index_version}`", "",
                            "## Limitations", "- Synthetic educational data only.",
                            "- Not medical advice, not signed, and not for clinical use."])
         report = {"report_id": report_id, "patient_id": patient_id, "report_type": report_type,
                   "draft_version": draft_version, "generated_at": generated_at, "status": "DRAFT",
                   "evidence_version": evidence_version, "index_version": index_version,
                   "evidence_snapshot": evidence_snapshot, "claims": claims,
+                  "source_index": source_index, "visualizations": visualizations,
                   "body_markdown": "\n".join(body_lines),
                   "limitations": ["Synthetic educational data only.", "Not medical advice or a clinical document.",
                                   "Citation resolution does not establish that a source supports claim wording."]}

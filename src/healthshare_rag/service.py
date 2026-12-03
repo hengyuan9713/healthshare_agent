@@ -145,24 +145,20 @@ def default_database_path() -> Path:
 
 
 def configured_data_backend(value: str | None = None) -> str:
-    """Select Mongo when this checkout has its local Mongo config, else SQLite."""
+    """Select SQLite by default; use Mongo only when explicitly configured."""
     configured = os.getenv("HEALTHRAG_DATA_BACKEND") if value is None else value
     if isinstance(configured, str) and configured.strip():
         backend = configured.strip().lower()
     else:
-        project_root = Path(__file__).resolve().parents[2]
-        env_file = Path(os.getenv("MONGO_ENV_FILE", project_root / ".env.mongo")).expanduser()
-        if not env_file.is_absolute():
-            env_file = project_root / env_file
-        backend = "mongo" if env_file.is_file() else "sqlite"
+        backend = "sqlite"
     if backend not in {"sqlite", "mongo"}:
         raise ValueError("HEALTHRAG_DATA_BACKEND must be 'sqlite' or 'mongo'.")
     return backend
 
 
-def backend_child_environment() -> dict[str, str]:
+def backend_child_environment(data_backend: str | None = None) -> dict[str, str]:
     """Return only the backend settings a local MCP child needs."""
-    backend = configured_data_backend()
+    backend = configured_data_backend(data_backend)
     values = {"HEALTHRAG_DATA_BACKEND": backend}
     if backend == "mongo":
         project_root = Path(__file__).resolve().parents[2]
@@ -185,9 +181,10 @@ class HealthRAGService:
 
     MAX_RESOURCE_BYTES = 100_000
 
-    def __init__(self, database_path: str | Path | None = None, skill_dirs=None):
+    def __init__(self, database_path: str | Path | None = None, skill_dirs=None,
+                 data_backend: str | None = None):
         self.database_path = Path(database_path).expanduser() if database_path else default_database_path()
-        self.data_backend = configured_data_backend()
+        self.data_backend = configured_data_backend(data_backend)
         self._builtin_skill_dir = Path(__file__).parent / "skills"
         self._skill_dirs = [Path(p).expanduser() for p in (skill_dirs or self._configured_skill_dirs())]
         self._skills: dict[str, SkillDefinition] = {}

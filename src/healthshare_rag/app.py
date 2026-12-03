@@ -11,14 +11,14 @@ import streamlit as st
 if __package__:
     from .agent_adapter import safe_provider_error_message
     from .healthrag import MONGO_SYSTEM, UNIFIED_SYSTEM, is_cohort_request, report_request_type
-    from .service import HealthRAGError, HealthRAGService, default_database_path
+    from .service import HealthRAGError, HealthRAGService, configured_data_backend, default_database_path
     from .runtime import RequestContext, RuntimeOptions, create_agent_runtime, run_agent_runtime_sync
     from .trace_support import trace_evidence_payload, unverified_citations
     from .workspace_views import render_data_pipeline, render_patient_timeline, render_reports_review
 else:  # pragma: no cover - supports `streamlit run app.py` from package folder
     from agent_adapter import safe_provider_error_message
     from healthrag import MONGO_SYSTEM, UNIFIED_SYSTEM, is_cohort_request, report_request_type
-    from service import HealthRAGError, HealthRAGService, default_database_path
+    from service import HealthRAGError, HealthRAGService, configured_data_backend, default_database_path
     from runtime import RequestContext, RuntimeOptions, create_agent_runtime, run_agent_runtime_sync
     from trace_support import trace_evidence_payload, unverified_citations
     from workspace_views import render_data_pipeline, render_patient_timeline, render_reports_review
@@ -32,17 +32,48 @@ st.markdown(
 DB = default_database_path()
 AGENT_RUNTIME = create_agent_runtime()
 
+if "runtime_data_backend" not in st.session_state:
+    st.session_state["runtime_data_backend"] = configured_data_backend()
+st.sidebar.markdown(
+    """<div class="healthshare-brand">
+      <svg class="healthshare-brand__mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+        <rect x="1" y="1" width="38" height="38" rx="11" fill="#167c80"/>
+        <path d="M8 21h6l3.2-7.3 5.1 13.2 3.7-8.1 2.2 2.2H32" fill="none"
+          stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="healthshare-brand__copy">
+        <strong>HealthShare</strong>
+        <span>Synthetic EHR workspace</span>
+      </span>
+    </div>""",
+    unsafe_allow_html=True,
+)
+selected_data_backend = st.sidebar.selectbox(
+    "Patient data source",
+    ["sqlite", "mongo"],
+    key="runtime_data_backend",
+    format_func=lambda value: {"sqlite": "Local SQLite", "mongo": "MongoDB · Synthea"}[value],
+    help="Choose the chart store for this Streamlit session. MongoDB requires an imported Synthea population.",
+)
+
 
 @st.cache_resource
-def application_service():
-    service = HealthRAGService(DB)
+def application_service(database_path, data_backend):
+    service = HealthRAGService(database_path, data_backend=data_backend)
     service.initialize_demo_data()
     if service.data_backend == "sqlite":
         service.ingest_demo_fixtures(service.demo_context("streamlit"))
     return service
 
 
-service = application_service()
+try:
+    service = application_service(DB, selected_data_backend)
+except HealthRAGError as exc:
+    st.error(f"{exc.code}: {exc.message}")
+    st.stop()
+except Exception:
+    st.error(f"Could not activate the selected {selected_data_backend.upper()} data source. Check the optional Mongo driver, connection settings, and imported population.")
+    st.stop()
 patients = service.list_patients()
 patient_labels = {row["patient_id"]: row["name"] for row in patients}
 if st.session_state.get("_healthrag_data_backend") != service.data_backend:
@@ -401,8 +432,6 @@ def _is_explicit_pipeline_request(question):
 
 
 with st.sidebar:
-    st.header("HealthShare")
-    st.caption("Synthetic EHR assistant")
     workspace_options = (
         ["Assistant", "Patient timeline"] if service.data_backend == "mongo"
         else ["Assistant", "Patient timeline", "Reports & review", "Data pipeline"]
@@ -618,6 +647,7 @@ if section == "Assistant":
                                     mode=mode,
                                     system_prompt=system_prompt,
                                     database_path=DB,
+                                    data_backend=service.data_backend,
                                 ),
                                 api_key=api_key,
                             )

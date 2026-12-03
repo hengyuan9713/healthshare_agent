@@ -65,7 +65,8 @@ _OVERALL_TIMEOUT_SECONDS = 60
 _MCP_RESULT_MAX_BYTES = 48 * 1024
 
 
-def _local_mcp_server_params(database_path: str | Path | None, patient_id: str | None):
+def _local_mcp_server_params(database_path: str | Path | None, patient_id: str | None,
+                            data_backend: str | None = None):
     """Build a minimal child environment that cannot inherit provider credentials."""
     try:
         from mcp import StdioServerParameters
@@ -85,7 +86,7 @@ def _local_mcp_server_params(database_path: str | Path | None, patient_id: str |
         "HEALTHRAG_CHAT_PATIENT_ID": patient_id or "",
         "PYTHONPATH": str(project_root),
     })
-    child_env.update(backend_child_environment())
+    child_env.update(backend_child_environment(data_backend))
     if __package__:
         from .pubmed import configured_ncbi_email
     else:  # pragma: no cover - supports direct module imports from package folder
@@ -293,10 +294,12 @@ class AgnoRuntime:
             and item["content"].strip()
         ]
         additional_input = history or None
-        server_params = _local_mcp_server_params(options.database_path, context.patient_id)
+        server_params = _local_mcp_server_params(
+            options.database_path, context.patient_id, options.data_backend
+        )
         calculator_tools = CalculatorTools(include_tools=list(_CALCULATOR_TOOL_ALLOWLIST))
         mcp_tool_names = list(_MCP_TOOL_ALLOWLIST)
-        if backend_child_environment()["HEALTHRAG_DATA_BACKEND"] == "mongo":
+        if backend_child_environment(options.data_backend)["HEALTHRAG_DATA_BACKEND"] == "mongo":
             mcp_tool_names = [
                 "query_patient_records", "get_patient_timeline",
                 "search_pubmed_literature", "lookup_rxnorm_concept",

@@ -65,6 +65,7 @@ class RuntimeOptions:
     tool_names: tuple[str, ...] = ()
     service: HealthRAGService | None = field(default=None, repr=False, compare=False)
     database_path: str | Path | None = None
+    data_backend: str | None = None
     system_prompt: str | None = field(default=None, repr=False, compare=False)
     model: str | None = None
 
@@ -137,6 +138,7 @@ class LegacyRuntime:
             response.setdefault("provider", "offline")
             return AgentAnswer.from_response(response)
 
+        backend_options = {"data_backend": options.data_backend} if options.data_backend is not None else {}
         response = await _run_mcp_agent(
             question=question,
             provider=options.mode,
@@ -146,6 +148,7 @@ class LegacyRuntime:
             history=[dict(item) for item in context.history],
             database_path=options.database_path,
             patient_id=context.patient_id,
+            **backend_options,
         )
         return AgentAnswer.from_response(response)
 
